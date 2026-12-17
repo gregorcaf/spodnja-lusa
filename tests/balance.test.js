@@ -15,6 +15,8 @@ function playTerm(seed, active) {
   let result = null;
   game.on('dilemma', () => game.chooseDilemma(Math.floor(Math.random() * 2)));
   game.on('election', (e) => (result = e));
+  // Campaign promises: the active mayor promises what's on offer, the passive one nothing.
+  game.on('campaign', (e) => e.promises && game.makePromises(active ? [0, 1] : []));
   // An active mayor reacts to live events on the map; a passive one lets them run out.
   if (active) game.on('mapevent', (e) => e.phase === 'start' && game.clickMapEvent());
   let last = -1;

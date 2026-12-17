@@ -110,8 +110,8 @@ test('a finished project pleases its fans and angers its foes', () => {
 // --- Story chains --------------------------------------------------------------------------------
 
 test('every story step is reached from an earlier choice, and every next step exists', () => {
-  // Site cards are queued by building sites (projects.js), not by an earlier choice.
-  const chain = new Set(DILEMMAS.filter((c) => c.chain && !c.site).map((c) => c.id));
+  // Site cards are queued by building sites (projects.js) and debate cards by the campaign, not by a choice.
+  const chain = new Set(DILEMMAS.filter((c) => c.chain && !c.site && !c.debate).map((c) => c.id));
   const reached = new Set();
   for (const card of DILEMMAS) {
     for (const o of card.options) {

@@ -16,6 +16,7 @@ import { showTooltip, hideTooltip, escapeHtml } from './ui/tooltip.js';
 import { Music } from './audio/music.js';
 import { Sfx } from './audio/sfx.js';
 import { showDilemma } from './ui/dilemmaCard.js';
+import { showPromises } from './ui/promises.js';
 import { showElection, showGameOver } from './ui/election.js';
 import { createWishPanel } from './ui/wishPanel.js';
 import { createCampaignPanel } from './ui/campaignPanel.js';
@@ -306,8 +307,13 @@ game.on('wishes', ({ fulfilled } = {}) => {
 });
 
 // Elections.
-game.on('campaign', ({ opponent, replaced }) => {
-  if (!replaced) toast(`Volilna kampanja! Proti vam kandidira ${opponent}. Glasilo zdaj deluje bolje.`, 'info', 6000);
+game.on('campaign', ({ opponent, replaced, promises }) => {
+  if (replaced) return;
+  toast(`Volilna kampanja! Proti vam kandidira ${opponent}. Glasilo zdaj deluje bolje.`, 'info', 6000);
+  if (promises) {
+    sfx.play('card');
+    showPromises(promises, (picks) => game.makePromises(picks));
+  }
 });
 function openElection(result) {
   sfx.play('drumroll');
