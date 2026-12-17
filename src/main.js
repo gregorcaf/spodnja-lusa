@@ -16,6 +16,7 @@ import { showTooltip, hideTooltip, escapeHtml } from './ui/tooltip.js';
 import { Music } from './audio/music.js';
 import { Sfx } from './audio/sfx.js';
 import { showDilemma } from './ui/dilemmaCard.js';
+import { showPromises } from './ui/promises.js';
 import { showElection, showGameOver } from './ui/election.js';
 import { createWishPanel } from './ui/wishPanel.js';
 import { createCampaignPanel } from './ui/campaignPanel.js';
@@ -306,8 +307,13 @@ game.on('wishes', ({ fulfilled } = {}) => {
 });
 
 // Elections.
-game.on('campaign', ({ opponent, replaced }) => {
-  if (!replaced) toast(`Volilna kampanja! Proti vam kandidira ${opponent}. Glasilo zdaj deluje bolje.`, 'info', 6000);
+game.on('campaign', ({ opponent, replaced, promises }) => {
+  if (replaced) return;
+  toast(`Volilna kampanja! Proti vam kandidira ${opponent}. Glasilo zdaj deluje bolje.`, 'info', 6000);
+  if (promises) {
+    sfx.play('card');
+    showPromises(promises, (picks) => game.makePromises(picks));
+  }
 });
 function openElection(result) {
   sfx.play('drumroll');
@@ -575,8 +581,15 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------------
 // Main loop
 
+// 30 frames a second are plenty for a city of little figures, and half the work of 60 (or a quarter
+// of 120 on ProMotion screens), which keeps laptop fans quiet.
+const FRAME_MS = 1000 / 30;
 let last = performance.now();
 function frame(now) {
+  if (now - last < FRAME_MS - 2) {
+    requestAnimationFrame(frame);
+    return;
+  }
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   game.tick(dt);

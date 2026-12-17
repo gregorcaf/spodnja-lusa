@@ -15,6 +15,7 @@
 
 import { CITY_DILEMMAS } from './cityDilemmas.js';
 import { STORIES } from './stories.js';
+import { DEBATE_CARDS } from './campaign.js';
 
 export const DILEMMAS = [
   {
@@ -1028,4 +1029,5 @@ export const DILEMMAS = [
   },
   ...CITY_DILEMMAS,
   ...STORIES,
+  ...DEBATE_CARDS,
 ];

@@ -127,12 +127,13 @@ export const DEFAULT_CONFIG = {
   },
 
   month: {
-    // Tuned with bot games (2026-12): an active mayor keeps the city, a passive one faces riots in ~2 years.
-    happinessTarget: 37,
+    // Tuned with bot games (scripts/balance-sim.mjs): an active mayor keeps the city through two terms,
+    // a weak one struggles, a passive one faces riots in about two years.
+    happinessTarget: 40,
     happinessPull: 0.08, // 8 % pull toward target per month
-    envyDrift: 1,
-    envyRest: 30, // envy relaxes toward this …
-    envyPull: 0.025, // … by this share per month
+    envyDrift: 0.8,
+    envyRest: 20, // envy relaxes toward this … (left alone it settles near rest + drift / pull ≈ 40)
+    envyPull: 0.04, // … by this share per month
     propagandaDecay: 1,
     affairDecay: 0.5,
   },
@@ -318,12 +319,28 @@ export const DEFAULT_CONFIG = {
     firstAfter: [2.5, 3.5], // the first card comes after this many months
   },
 
+  // The campaign (campaign.js): promises, the opponent's attacks, the TV debate.
+  campaign: {
+    maxPromises: 3,
+    promiseBoost: 3, // propaganda per promise when it's made …
+    promiseDistrictHappy: 3, // … and happiness in the district it's for
+    keptPropaganda: 6, // a kept promise at the next campaign …
+    keptHappy: 2,
+    brokenHappy: -4, // a broken one (at once for tax and debt, else at the next campaign)
+    brokenAffair: 4,
+    attackHit: 2, // happiness lost per campaign month when the opponent finds a weak spot …
+    attackMild: 0.5, // … or only a dull one
+    attackAffairAt: 35, // weak spots: affair risk this high,
+    attackGraffitiAt: 3, // this many tagged walls,
+    attackWishesAt: 6, // this many districts still waiting for their service
+  },
+
   elections: {
     termMonths: 48, // a term lasts 4 years
     campaignMonths: 3, // campaign before the vote
     campaignPraiseBoost: 1.5, // "Hvalospevi" work better during the campaign
     // Winning needs more than half of all votes (districts weighted by population).
-    envyDriftPerTerm: 0.5, // every new term people expect more
+    envyDriftPerTerm: 0.2, // every new term people expect more
     recountCost: 30000, // € from the secret account
     recountChance: 0.5,
     recountAffair: 30,

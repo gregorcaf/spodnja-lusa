@@ -48,6 +48,7 @@ import {
 import { UNREST, PARTY_BROKEN_UP, DEBT_NEWS } from './texts.js';
 import { forcedAdministration } from './debt.js';
 import { cleanGraffiti } from './streetLife.js';
+import { startCampaign, makePromises, checkPromises, opponentAttack, scheduleDebate } from './campaign.js';
 import { giveEnvelope } from './envelopes.js';
 import { checkKpk } from './kpk.js';
 import { setTaxRate } from './taxes.js';
@@ -126,6 +127,8 @@ export function createState() {
     lastTaxRate: CONFIG.taxes.start,
 
     projects: [], // the city's big projects: { id, contractor, left, phase, annexes } (projects.js)
+    promiseOffer: null, // campaign promises on offer while the mayor chooses (campaign.js)
+    promises: [], // promises made: { kind, target, district, label, term, status }
     siteEvents: [], // topping-out parties and ribbon-cuttings waiting for a free map: { type, project }
     bikePromiseAt: null, // promised the cyclists their lanes by this monthIndex (streetLife.js)
     graffiti: [], // walls tagged by the fans: { x, y, d }
@@ -147,7 +150,7 @@ export class Game extends Emitter {
   /** True while the player must answer something (card, election). */
   get blocked() {
     const s = this.state;
-    return !!(s.dilemma || s.election || s.over);
+    return !!(s.dilemma || s.election || s.over || s.promiseOffer);
   }
 
   forecast(tool, x, y) {
@@ -309,11 +312,20 @@ export class Game extends Emitter {
       this.emit('news', 'Neuradno: Komisija za preprečevanje korupcije se zanima za naše mestne razpise.');
     }
 
+    // Promises on tax and debt break the moment they are broken.
+    for (const n of checkPromises(s)) this.emit('news', n);
+    const wasCampaign = s.campaign;
     const cal = checkElectionCalendar(s);
     if (cal.campaignStarted) {
       const opponent = opponentLabel(s);
       this.emit('news', `Začela se je volilna kampanja. Proti županu kandidira ${opponent}.`);
-      this.emit('campaign', { opponent });
+      // Last term's promises are judged; new ones are on offer (the game waits for the choice).
+      for (const n of startCampaign(s)) this.emit('news', n);
+      scheduleDebate(s);
+      this.emit('campaign', { opponent, promises: s.promiseOffer });
+    } else if (wasCampaign && s.campaign && !cal.electionDue) {
+      // Every campaign month the opponent goes after the mayor's weak spot.
+      this.emit('news', opponentAttack(s));
     }
     // Building sites grow every month (render/projects.js).
     if ((s.projects || []).some((r) => r.phase === 'building')) this.emit('projects', {});
@@ -348,6 +360,8 @@ export class Game extends Emitter {
     if (!s.dilemma) return;
     const { news, tiles } = resolveDilemma(s, s.dilemma, optionIndex);
     s.dilemma = null;
+    // The next question of the TV debate (or another due story step) follows right away.
+    if (dueStoryStep(s)) s.dilemmaTimer = Math.min(s.dilemmaTimer, 0.1);
     for (const t of tiles) this.emit('tile', t);
     if (tiles.length) this.afterTilesChanged();
     if (news) this.emit('news', news);
@@ -501,6 +515,15 @@ export class Game extends Emitter {
     if (s.mapEvent || !s.siteEvents.length) return null;
     const next = s.siteEvents.shift();
     return this.startMapEvent(next.type, { project: next.project });
+  }
+
+  /** The mayor's campaign promises (indices into state.promiseOffer; an empty list promises nothing). */
+  makePromises(picks) {
+    const s = this.state;
+    if (!s.promiseOffer) return;
+    for (const n of makePromises(s, picks)) this.emit('news', n);
+    this.refreshUnrest();
+    this.emit('state');
   }
 
   /** Overtime annex on a building site. */

@@ -118,6 +118,7 @@ function fill(text, ctx, state) {
       name: c ? c.name : '',
       first: c ? c.name.split(' ')[0] : '',
       project: ctx.project ? projectById(ctx.project)?.name : 'mestni projekt',
+      opponent: state.opponentId != null ? state.citizens[state.opponentId].name : 'Protikandidat',
       ...municipalityForms(state), // {obcina}, {v obcini} … with the municipality's name
     },
     c ? c.female : false,

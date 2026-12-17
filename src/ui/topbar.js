@@ -12,7 +12,7 @@ import { averages, supportPeople, supportShare, monthlyBalance } from '../game/s
 import { formatEuro, formatK } from '../game/util.js';
 import { monthsToElection, opponentLabel } from '../game/elections.js';
 import { debtMonths } from '../game/debt.js';
-import { attachHelp } from './tooltip.js';
+import { attachHelp, escapeHtml } from './tooltip.js';
 import { statHelp } from './help.js';
 
 const SPEED_LABELS = { 0: '⏸', 1: '1×', 2: '2×', 3: '3×', 8: '⏩' };
@@ -49,9 +49,13 @@ export function createTopbar(el, game) {
       const key = node.dataset.help;
       const st = game.state;
       // The election help names the opponent during the campaign.
+      // The election help names the opponent during the campaign and lists the mayor's promises.
+      const promises = (st.promises || []).filter((p) => p.term === st.term || p.term === st.term + 1);
+      const icon = { open: '⏳', kept: '✅', broken: '❌' };
+      const list = promises.length ? `<div class="tt-muted">Obljube:<br>${promises.map((p) => `${icon[p.status]} ${escapeHtml(p.label)}`).join('<br>')}</div>` : '';
       const extra =
         key === 'election'
-          ? `<div class="tt-muted">${st.campaign ? `Protikandidat: ${opponentLabel(st)}.` : `Trenutno ${st.term}. mandat.`}</div>`
+          ? `<div class="tt-muted">${st.campaign ? `Protikandidat: ${opponentLabel(st)}.` : `Trenutno ${st.term}. mandat.`}</div>${list}`
           : '';
       return statHelp(key) + extra;
     }),

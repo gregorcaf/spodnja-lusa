@@ -96,9 +96,19 @@ reworked to look like a real-geometry model (in the spirit of tinyljubljana.si):
   election counts twice; six small projects (1–2 months) between the big ones; ⏩ runs until the next
   card or event.
 
+- **Election campaign** (`campaign.js`, `content/campaign.js`, `CONFIG.campaign`): when the campaign
+  starts the mayor picks up to three promises (tax, no debt, a project, a district's wish, a clean city);
+  tax and debt break at once, the rest are judged at the next campaign. Every campaign month the opponent
+  attacks the mayor's weak spot; the month before the vote there's a three-question TV debate
+  (honest / populist / attack).
+- **Balance simulator:** `node scripts/balance-sim.mjs` plays passive, weak and active bots (options:
+  `--seeds`, `--months`, `--players`, `--tune`, `--trace`). Mood retuned with it: envy settles near 40
+  instead of climbing to 70.
+- The news ticker, when built, will be the fictional newspaper **»Večernik«** (user's choice).
+
 ### Still open
 
-- Phase 8 (polish), an election campaign with promises.
+- Phase 8 (polish), a news ticker (»Večernik«), district councils, better finished-project models.
 - More city buildings from §5 (tram stop, park-and-ride).
 - A play-through in a real browser on a laptop GPU (checked so far only in headless Chrome).
 - Figures and the mayor's buildings are oversized next to the real buildings (deliberate game tokens for now).

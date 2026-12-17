@@ -54,6 +54,7 @@ function startCampaign(game) {
   game.state.nextElectionAt = game.state.monthIndex + 2;
   game.nextMonth();
   assert.ok(game.state.campaign);
+  game.makePromises([]); // the campaign waits for the mayor's promises
 }
 
 test('bought votes count even when everyone is unhappy', () => {
