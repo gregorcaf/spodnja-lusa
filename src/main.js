@@ -549,8 +549,29 @@ envyBtn.addEventListener('click', () => {
 });
 
 
-// Background polka. Starts on the first click/key press (browser autoplay rules).
-const music = new Music();
+// Background music: the polka or turbofolk (the player's choice is remembered in this browser).
+// Starts on the first click/key press (browser autoplay rules).
+const MUSIC_STYLE_KEY = 'nasa-obcina-music-style';
+const STYLE_LABELS = { polka: '🪗 Polka', turbo: '💃 Turbofolk' };
+let savedStyle = 'polka';
+try {
+  savedStyle = localStorage.getItem(MUSIC_STYLE_KEY) || 'polka';
+} catch {
+  // no storage: the polka it is
+}
+const music = new Music(savedStyle);
+const styleBtn = document.getElementById('music-style');
+styleBtn.textContent = STYLE_LABELS[music.style];
+styleBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  music.setStyle(music.style === 'polka' ? 'turbo' : 'polka');
+  styleBtn.textContent = STYLE_LABELS[music.style];
+  try {
+    localStorage.setItem(MUSIC_STYLE_KEY, music.style);
+  } catch {
+    // not remembered, but it still plays
+  }
+});
 const musicBtn = document.getElementById('music-toggle');
 musicBtn.classList.toggle('active', music.enabled);
 musicBtn.addEventListener('click', (e) => {

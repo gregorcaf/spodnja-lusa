@@ -1,9 +1,11 @@
-// Background music: an original polka in Slovenian folk style, synthesised live with Web Audio.
-// Accordion-like lead + clarinet-like second voice in parallel thirds, oom-pah bass,
-// off-beat accordion chords and a light brush. No audio files are used.
+// Background music, synthesised live with Web Audio (no audio files). Two styles to choose from:
+// an original polka in Slovenian folk style (accordion-like lead + clarinet-like second voice in
+// parallel thirds, oom-pah bass, off-beat accordion chords, a light brush) and an original turbofolk
+// dance tune (turbofolk.js).
 
 import { CONFIG } from '../config.js';
 import { getAudioContext } from './context.js';
+import { TURBO } from './turbofolk.js';
 
 // ---------------------------------------------------------------------------
 // Score. Each bar is 2/4 = four eighth notes. Melody tokens: [midi | null (rest), length in eighths].
@@ -111,11 +113,19 @@ function minorize(midi, tonic) {
 
 // ---------------------------------------------------------------------------
 
+/** The soundtracks: their score (eighth-note steps), tempo and how one step is played. */
+export const STYLES = {
+  polka: { steps: STEPS, tempo: () => CONFIG.audio.tempo, play: (m, s, t) => m.playStep(s, t) },
+  turbo: TURBO,
+};
+
 const LOOKAHEAD = 0.15; // seconds scheduled ahead
 
 export class Music {
-  constructor() {
+  /** @param style 'polka' | 'turbo' */
+  constructor(style = 'polka') {
     this.ctx = null;
+    this.style = STYLES[style] ? style : 'polka';
     this.enabled = true; // music is always on when the game loads
     this.party = false;
     this.minor = false; // riots turn the polka into a sad minor-key version
@@ -185,12 +195,19 @@ export class Music {
     return !!this.timer && this.ctx?.state === 'running';
   }
 
+  /** Switches the soundtrack; the new one starts from its beginning. */
+  setStyle(style) {
+    if (!STYLES[style] || style === this.style) return;
+    this.style = style;
+    this.step = 0;
+  }
+
   /** The party is louder and a little faster. */
   setParty(on) {
     this.party = on;
   }
 
-  /** Minor key and a slower tempo while the municipality is rioting. */
+  /** Minor key (the polka; turbofolk is minor anyway) and a slower tempo while the city is rioting. */
   setMinor(on) {
     this.minor = on;
   }
@@ -200,7 +217,7 @@ export class Music {
   }
 
   eighth() {
-    const bpm = CONFIG.audio.tempo * (this.party ? 1.12 : this.minor ? 0.85 : 1);
+    const bpm = STYLES[this.style].tempo() * (this.party ? 1.12 : this.minor ? 0.85 : 1);
     return 60 / bpm / 2;
   }
 
@@ -211,10 +228,11 @@ export class Music {
     // If the timer was throttled, skip ahead instead of firing a burst of late notes.
     if (this.nextTime < ctx.currentTime - 0.2) this.nextTime = ctx.currentTime + 0.05;
 
+    const song = STYLES[this.style];
     while (this.nextTime < ctx.currentTime + LOOKAHEAD) {
-      this.playStep(STEPS[this.step], this.nextTime);
+      song.play(this, song.steps[this.step % song.steps.length], this.nextTime);
       this.nextTime += this.eighth();
-      this.step = (this.step + 1) % STEPS.length;
+      this.step = (this.step + 1) % song.steps.length;
     }
   }
 

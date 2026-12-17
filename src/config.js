@@ -382,6 +382,7 @@ export const DEFAULT_CONFIG = {
   audio: {
     musicVolume: 0.35,
     tempo: 126, // quarter notes per minute (polka in 2/4)
+    turboTempo: 128, // quarter notes per minute (turbofolk in 4/4)
     sfxVolume: 0.5, // sound effects
     ambientVolume: 0.35, // protest chants and riot fire
   },
