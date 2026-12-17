@@ -1,7 +1,7 @@
 // The city's projects on the map: a fenced building site with cranes while they're built,
 // and the finished building fitted to its real plot; street projects as overlays on the real
 // streets (a pedestrian zone, tram tracks, green bike lanes). Plots nobody has started yet are taped
-// off in yellow, and while the projects panel is open the planned streets are drawn too.
+// off in yellow, and planned streets are a dashed yellow line (bolder while the projects panel is open).
 
 import * as THREE from 'three';
 import { siteById } from '../game/map.js';
@@ -33,11 +33,39 @@ const P = {
   concrete: material('#b9b7b0', SNOW),
   water: material('#5aa7d6'),
   plan: new THREE.MeshLambertMaterial({ color: '#f5c518', transparent: true, opacity: 0.35, depthWrite: false }),
+  planDash: new THREE.MeshLambertMaterial({ color: '#f5c518', transparent: true, opacity: 0.6, depthWrite: false }),
   planLine: new THREE.MeshLambertMaterial({ color: '#f5c518', transparent: true, opacity: 0.85, depthWrite: false }),
   tape: material('#f5c518'),
   lamp: material('#fff1a8', null, { emissive: '#8a7a20' }),
   post: material('#3a3a3a'),
 };
+
+/** Cuts a polyline (tile units) into dashes `dash` long with `gap` between them. */
+function dashes(pts, dash, gap) {
+  const out = [];
+  let cur = [pts[0]];
+  let left = dash; // length still to go in the current dash (or gap)
+  let drawing = true;
+  for (let i = 1; i < pts.length; i++) {
+    let a = pts[i - 1];
+    const b = pts[i];
+    let seg = Math.hypot(b.x - a.x, b.y - a.y);
+    while (seg > left) {
+      const t = left / seg;
+      const cut = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      if (drawing) out.push([...cur, cut]);
+      cur = [cut];
+      drawing = !drawing;
+      seg -= left;
+      a = cut;
+      left = drawing ? dash : gap;
+    }
+    left -= seg;
+    if (drawing) cur.push(b);
+  }
+  if (drawing && cur.length > 1) out.push(cur);
+  return out;
+}
 
 /** A plot waiting for its project: a yellow pad, tape around it and a post at every corner. */
 function plannedPlot(w, h) {
@@ -203,9 +231,15 @@ export function buildProjectLayer(state, geo, { plans = false } = {}) {
       const obj = plannedPlot(s.w, s.h);
       obj.position.copy(tileToWorld(s.cx - 0.5, s.cy - 0.5));
       g.add(obj);
-    } else if (plans && geo?.streets?.[p.street]) {
-      overlays.planLine ??= [];
-      for (const pts of geo.streets[p.street]) ribbon(pts, 6 / 60, 0.048, overlays.planLine);
+    } else if (geo?.streets?.[p.street]) {
+      // Always a dashed line; a full, bolder one while the projects panel is open.
+      if (plans) {
+        overlays.planLine ??= [];
+        for (const pts of geo.streets[p.street]) ribbon(pts, 6 / 60, 0.048, overlays.planLine);
+      } else {
+        overlays.planDash ??= [];
+        for (const pts of geo.streets[p.street]) for (const d of dashes(pts, 0.5, 0.35)) ribbon(d, 4 / 60, 0.048, overlays.planDash);
+      }
     }
   }
   for (const r of state.projects || []) {
