@@ -15,12 +15,11 @@ import { VehicleLayer } from './vehicles.js';
 import { KrpanLayer } from './krpan.js';
 import { tileToWorld } from './coords.js';
 import { worldToTile } from './coords.js';
-import { inBounds } from '../game/map.js';
+import { inBounds, landmarkById } from '../game/map.js';
+import { SPOTS, CAMERA } from '../maps/ljubljana.js';
 import { districtStats } from '../game/stats.js';
 import { seasonOf } from '../game/seasons.js';
-import { hamletPrice } from '../game/hamlets.js';
 import { disconnectedBuildings } from '../game/roads.js';
-import { formatEuro } from '../game/util.js';
 
 export class MapView {
   constructor(container, game) {
@@ -54,7 +53,7 @@ export class MapView {
     this.mapEvents = new MapEventLayer(this.scene);
     this.mayor = new MayorActor(this.scene, this.citizens);
     this.vehicles = new VehicleLayer(this.scene, game, this.effects);
-    this.krpan = new KrpanLayer(this.scene);
+    this.krpan = new KrpanLayer(this.scene, game);
     // Season and weather (a loaded game may also already be snowing or partying).
     this.applyWeather();
     if (state.party) this.effects.startParty(state.party);
@@ -64,11 +63,13 @@ export class MapView {
     labelLayer.className = 'label-layer';
     container.appendChild(labelLayer);
     this.labels = new Labels(labelLayer, this.camera);
-    this.labels.syncDistricts(state, formatEuro(hamletPrice(state)));
+    this.labels.syncDistricts(state);
     this.noRoad = disconnectedBuildings(state);
 
     this.raycaster = new THREE.Raycaster();
-    this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    // Start over the old town.
+    const start = landmarkById(SPOTS.start);
+    if (start) this.controls.lookAt(tileToWorld(start.x, start.y), CAMERA.zoom);
     this.pointer = null; // { x, y, clientX, clientY } relative to the canvas
     this.hover = { tile: null, citizenId: null };
     this.selectedId = null; // citizen whose popup is open
@@ -87,15 +88,18 @@ export class MapView {
     sun.position.set(9, 16, 6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
+    // The map is big: the shadows only cover the area around the view and follow it.
     const s = sun.shadow.camera;
-    s.left = -13;
-    s.right = 13;
-    s.top = 13;
-    s.bottom = -13;
+    s.left = -16;
+    s.right = 16;
+    s.top = 16;
+    s.bottom = -16;
     s.near = 1;
-    s.far = 50;
+    s.far = 60;
     sun.shadow.bias = -0.0008;
-    this.scene.add(sun);
+    this.sun = sun;
+    this.sunOffset = sun.position.clone();
+    this.scene.add(sun, sun.target);
   }
 
   bindInput() {
@@ -164,15 +168,8 @@ export class MapView {
     g.on('party-end', () => this.effects.endParty());
     g.on('gathering-start', (gathering) => this.effects.startGathering(gathering));
     g.on('gathering-end', () => this.effects.endGathering());
-    g.on('state', () => {
-      this.refreshOverlay();
-      this.labels.syncDistricts(this.game.state, formatEuro(hamletPrice(this.game.state)));
-    });
-    // A bought plot: the forest goes, a new district with its own colours and label appears.
-    g.on('hamlet', () => {
-      this.world.refreshPlots();
-      this.applyWeather();
-    });
+    g.on('state', () => this.refreshOverlay());
+    g.on('projects', () => this.world.syncProjects());
   }
 
   applyWeather() {
@@ -261,10 +258,12 @@ export class MapView {
     const hits = eventHit || mayorHit ? [] : this.raycaster.intersectObjects(this.citizens.hitboxes, false);
     const citizenId = hits.length ? hits[0].object.userData.citizenId : null;
 
-    const p = new THREE.Vector3();
+    // The ground has hills and a river bed: raycast against the terrain itself.
     let tile = null;
     this.hoverPoint = null;
-    if (this.raycaster.ray.intersectPlane(this.groundPlane, p)) {
+    const ground = this.raycaster.intersectObjects(this.world.pickables, false)[0];
+    if (ground) {
+      const p = ground.point;
       this.hoverPoint = p.clone();
       const t = worldToTile(p.x, p.z);
       if (inBounds(t.x, t.y)) tile = t;
@@ -301,6 +300,11 @@ export class MapView {
     const worldDt = this.game.paused ? 0 : dt;
     this.time += worldDt;
     this.controls.update(dt);
+    this.world.flush();
+    // The sun (and its shadows) follow the view.
+    const target = this.controls.target;
+    this.sun.position.copy(target).add(this.sunOffset);
+    this.sun.target.position.copy(target);
     // Citizens move under a still mouse, so re-pick every frame.
     if (this.pointer && !this.controls.panning) this.pick();
     const state = this.game.state;

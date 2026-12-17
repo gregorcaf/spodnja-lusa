@@ -2,10 +2,11 @@
 
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, restoreRandom, FakeStorage } from './helpers.js';
+import { newGame, restoreRandom, FakeStorage, findTile } from './helpers.js';
+import { idx } from '../src/game/map.js';
 import { CONFIG } from '../src/config.js';
 import { Game } from '../src/game/game.js';
-import { saveGame, loadGame, clearSave, deserialize, SAVE_KEY } from '../src/game/save.js';
+import { saveGame, loadGame, clearSave, deserialize, serialize, hasOutdatedSave, SAVE_KEY } from '../src/game/save.js';
 import { seasonOf } from '../src/game/seasons.js';
 import { spawnWish } from '../src/game/wishes.js';
 import { WISHES } from '../src/game/content/wishes.js';
@@ -28,19 +29,39 @@ test('a saved game loads back identically and keeps running', () => {
   assert.equal(loadGame(storage), null);
 });
 
-test('older saves get defaults for new fields; broken saves are ignored', () => {
+test('saves get defaults for new fields; broken saves are ignored', () => {
   const game = newGame();
-  const old = JSON.parse(JSON.stringify(game.state));
-  delete old.yearlyDone;
-  delete old.envelopesThisYear;
-  const loaded = deserialize(JSON.stringify({ version: 1, state: old }));
+  const saved = JSON.parse(serialize(game.state));
+  delete saved.state.yearlyDone;
+  delete saved.state.envelopesThisYear;
+  const loaded = deserialize(JSON.stringify(saved));
   assert.deepEqual(loaded.yearlyDone, {});
   assert.equal(loaded.envelopesThisYear, 0);
   assert.equal(deserialize('not json'), null);
-  assert.equal(deserialize(JSON.stringify({ version: 999, state: old })), null);
+  assert.equal(deserialize(JSON.stringify({ ...saved, version: 999 })), null);
   const storage = new FakeStorage();
   storage.setItem(SAVE_KEY, '{"broken":');
   assert.equal(loadGame(storage), null);
+});
+
+test('a save stores only the changed tiles and loads back the same grid', () => {
+  const game = newGame();
+  const s = game.state;
+  const g = findTile(s, 'grass');
+  game.act('house', g.x, g.y);
+  const text = serialize(s);
+  assert.ok(text.length < 30000, `small save (${text.length} characters)`);
+  assert.deepEqual(Object.keys(JSON.parse(text).state.gridChanges), [String(idx(g.x, g.y))]);
+  assert.deepEqual(deserialize(text).grid, s.grid);
+});
+
+test('an old village save (version 1) is not loaded, and the game can tell', () => {
+  const storage = new FakeStorage();
+  storage.setItem(SAVE_KEY, JSON.stringify({ version: 1, state: { grid: [], citizens: [] } }));
+  assert.equal(loadGame(storage), null);
+  assert.equal(hasOutdatedSave(storage), true);
+  saveGame(storage, newGame().state);
+  assert.equal(hasOutdatedSave(storage), false);
 });
 
 test('months map to seasons', () => {

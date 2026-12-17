@@ -1,7 +1,7 @@
 // Unrest: a high affair risk brings protests, and an even higher one riots.
 
 import { CONFIG } from '../config.js';
-import { DISTRICTS, SIZE, idx, districtOf } from './map.js';
+import { DISTRICTS, W, H, idx, districtOf, rubbleTile } from './map.js';
 import { BURN_NEWS, VANDAL_NEWS } from './texts.js';
 import { clampCitizen } from './citizens.js';
 import { moodScore, supportShare } from './stats.js';
@@ -10,8 +10,8 @@ import { pick, capitalize, fillTemplate } from './util.js';
 import { policeDistricts, vandalismShare, policeSavedNews } from './services.js';
 
 const MIN_PROTESTERS = 5;
-// What can burn in a riot. Roads and the church are spared.
-export const BURNABLE = ['house', 'firehouse', 'hall', 'roundabout', 'inn', 'factory', 'flats', 'tower', 'clinic', 'police', 'shop', 'kindergarten', 'school', 'highschool', 'faculty'];
+// What can burn in a riot: only what the mayor built (the old city and the roads are spared).
+export const BURNABLE = ['house', 'firehouse', 'hall', 'roundabout', 'inn', 'factory', 'flats', 'tower', 'clinic', 'police', 'shop', 'garage', 'bikes', 'apartments', 'kindergarten', 'school', 'highschool', 'faculty'];
 
 /** 'calm' | 'protest' | 'riot' */
 const RANK = { calm: 0, protest: 1, riot: 2 };
@@ -85,8 +85,8 @@ export function applyMonthlyUnrest(state) {
   if (level === 'protest') damage = protestDamage(state);
   if (level === 'riot') {
     const targets = [];
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
         if (BURNABLE.includes(state.grid[idx(x, y)].type)) targets.push({ x, y });
       }
     }
@@ -100,7 +100,7 @@ export function applyMonthlyUnrest(state) {
       const tile = state.grid[idx(x, y)];
       const type = tile.type;
       // A burned roundabout leaves its road behind.
-      state.grid[idx(x, y)] = { type: type === 'roundabout' ? 'road' : 'grass', variant: tile.variant };
+      state.grid[idx(x, y)] = rubbleTile(idx(x, y), type, tile.variant);
       state.budget -= u.riotRepairCost;
       const d = DISTRICTS[districtOf(x, y)];
       damage = {
@@ -129,7 +129,8 @@ function protestDamage(state) {
 
   const find = (type) => {
     const out = [];
-    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (state.grid[idx(x, y)].type === type) out.push({ x, y });
+    // Only what the mayor built: the city's own streets stay.
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (state.grid[idx(x, y)].type === type && !state.grid[idx(x, y)].street) out.push({ x, y });
     return out;
   };
   const statues = find('roundabout');
@@ -138,7 +139,7 @@ function protestDamage(state) {
   if (!targets.length) return damage;
   const { x, y } = pick(targets);
   const tile = state.grid[idx(x, y)];
-  state.grid[idx(x, y)] = { type: type === 'roundabout' ? 'road' : 'grass', variant: tile.variant };
+  state.grid[idx(x, y)] = rubbleTile(idx(x, y), type, tile.variant);
   const d = DISTRICTS[districtOf(x, y)];
   return { ...damage, x, y, type, news: fillTemplate(VANDAL_NEWS[type], { loc: d.loc, Loc: capitalize(d.loc) }) };
 }

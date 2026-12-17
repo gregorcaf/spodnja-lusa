@@ -2,7 +2,7 @@
 
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, restoreRandom } from './helpers.js';
+import { newGame, restoreRandom, findTile } from './helpers.js';
 import { CONFIG } from '../src/config.js';
 import { countTiles } from '../src/game/stats.js';
 
@@ -38,6 +38,9 @@ test('a protest month costs vandalism and taxes; a riot month burns a building',
 
   const game2 = newGame();
   const s2 = game2.state;
+  // Only what the mayor built can burn: put up a house first.
+  const g = findTile(s2, 'grass');
+  game2.act('house', g.x, g.y);
   s2.affair = 95;
   game2.refreshUnrest();
   const houses = countTiles(s2, 'house');

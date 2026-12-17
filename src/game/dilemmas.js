@@ -1,7 +1,7 @@
 // Dilemma cards: picking a fitting card, filling its text and resolving a choice.
 
 import { DILEMMAS } from './content/dilemmas.js';
-import { DISTRICTS, SIZE, idx, districtOf, activeDistricts } from './map.js';
+import { DISTRICTS, W, H, idx, districtOf, activeDistricts } from './map.js';
 import { applyEffect, describeEffect } from './effects.js';
 import { pick, capitalize, fillTemplate } from './util.js';
 import { municipalityForms } from './municipality.js';
@@ -10,8 +10,8 @@ import { seasonOf } from './seasons.js';
 /** Districts that contain at least one tile of `type`. */
 function districtsWith(state, type) {
   const set = new Set();
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) if (state.grid[idx(x, y)].type === type) set.add(districtOf(x, y));
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) if (state.grid[idx(x, y)].type === type) set.add(districtOf(x, y));
   }
   return [...set];
 }

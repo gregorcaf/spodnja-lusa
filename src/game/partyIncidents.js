@@ -2,7 +2,7 @@
 // and often there's an incident (a brawl, a drunk tanker driver, the mayor on a table, a hangover).
 
 import { CONFIG } from '../config.js';
-import { DISTRICTS, SIZE, idx, districtOf } from './map.js';
+import { DISTRICTS, W, H, idx, districtOf, rubbleTile } from './map.js';
 import { clampCitizen } from './citizens.js';
 import { envyFactor } from './envy.js';
 import { clamp, pick, shuffle, capitalize, randInt, formatEuro } from './util.js';
@@ -12,7 +12,7 @@ const first = (c) => c.name.split(' ')[0];
 
 function tilesOf(state, type) {
   const out = [];
-  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (state.grid[idx(x, y)].type === type) out.push({ x, y });
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (state.grid[idx(x, y)].type === type) out.push({ x, y });
   return out;
 }
 
@@ -46,11 +46,12 @@ const INCIDENTS = {
   // A drunk firefighter drives the tanker into the roundabout (statue down) or into a ditch (road gone).
   tanker(state) {
     const statues = tilesOf(state, 'roundabout');
-    const target = statues.length ? pick(statues) : pick(tilesOf(state, 'road'));
+    const roads = tilesOf(state, 'road').filter((t) => !state.grid[idx(t.x, t.y)].street);
+    const target = statues.length ? pick(statues) : roads.length ? pick(roads) : null;
     if (!target) return null;
     const tile = state.grid[idx(target.x, target.y)];
     const wasRoundabout = tile.type === 'roundabout';
-    state.grid[idx(target.x, target.y)] = { type: wasRoundabout ? 'road' : 'grass', variant: tile.variant };
+    state.grid[idx(target.x, target.y)] = rubbleTile(idx(target.x, target.y), tile.type, tile.variant);
     const loc = DISTRICTS[districtOf(target.x, target.y)].loc;
     return {
       type: 'tanker',
@@ -83,7 +84,7 @@ const INCIDENTS = {
       type: 'hangover',
       citizens: [],
       tiles: [],
-      news: `Ponedeljek po veselici: pol občinske uprave je na bolniški »zaradi prehlada«. Zamujeni roki stanejo ${formatEuro(cost)}.`,
+      news: `Ponedeljek po veselici: pol mestne uprave je na bolniški »zaradi prehlada«. Zamujeni roki stanejo ${formatEuro(cost)}.`,
     };
   },
 };

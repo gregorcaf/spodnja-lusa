@@ -2,7 +2,7 @@
 
 import { CONFIG } from '../config.js';
 import { WISHES } from './content/wishes.js';
-import { DISTRICTS, SIZE, idx, districtOf } from './map.js';
+import { DISTRICTS, W, H, idx, districtOf } from './map.js';
 import { BUILDINGS } from './texts.js';
 import { clampCitizen } from './citizens.js';
 import { pick, capitalize, fillTemplate, formatEuro, clamp } from './util.js';
@@ -10,8 +10,8 @@ import { seasonOf } from './seasons.js';
 
 function countInDistrict(state, type, district) {
   let n = 0;
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       if (state.grid[idx(x, y)].type === type && districtOf(x, y) === district) n++;
     }
   }
@@ -61,7 +61,7 @@ export function spawnWish(state, forCitizen = null) {
   return wish;
 }
 
-/** Short instruction for the UI, e.g. "Plačaj 1.500 €" or "Zgradi: gostilna v Spodnji vasi". */
+/** Short instruction for the UI, e.g. "Plačaj 1.500 €" or "Zgradi: gostilna v Šiški". */
 export function wishAction(wish, state) {
   if (wish.cost != null) return `Izpolni (${formatEuro(wish.cost)})`;
   const c = state.citizens[wish.citizenId];

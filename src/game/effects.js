@@ -12,7 +12,7 @@
 //
 // ctx = { district: 0..3 | null, citizenId: number | null }
 
-import { DISTRICTS, SIZE, idx, districtOf, isOwned } from './map.js';
+import { DISTRICTS, W, H, idx, districtOf, isOwned, BUILDABLE, rubbleTile } from './map.js';
 import { roadNetwork, hasRoadAccess } from './roads.js';
 import { clampCitizen } from './citizens.js';
 import { envyFactor } from './envy.js';
@@ -62,15 +62,15 @@ export function addModifier(state, mod) {
 /** Removes up to `count` tiles of `type` (in `district` if given). Returns changed tiles. */
 function destroyRandom(state, type, count, district) {
   const found = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       if (state.grid[idx(x, y)].type === type && (district == null || districtOf(x, y) === district)) found.push({ x, y });
     }
   }
   const picked = shuffle(found).slice(0, count);
   for (const { x, y } of picked) {
     const tile = state.grid[idx(x, y)];
-    state.grid[idx(x, y)] = { type: type === 'roundabout' ? 'road' : 'grass', variant: tile.variant };
+    state.grid[idx(x, y)] = rubbleTile(idx(x, y), type, tile.variant);
   }
   return picked;
 }
@@ -79,9 +79,9 @@ function destroyRandom(state, type, count, district) {
 function buildRandom(state, type, district) {
   const network = roadNetwork(state);
   const spots = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      if (state.grid[idx(x, y)].type !== 'grass' || !isOwned(state, x, y)) continue;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (!BUILDABLE.has(state.grid[idx(x, y)].type) || !isOwned(state, x, y)) continue;
       if (district != null && districtOf(x, y) !== district) continue;
       // Prefer spots that touch the road network, so the new building actually works.
       spots.push({ x, y, nearRoad: hasRoadAccess(state, x, y, network) });

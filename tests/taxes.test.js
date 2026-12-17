@@ -6,6 +6,7 @@ import { newGame, restoreRandom, FakeStorage } from './helpers.js';
 import { CONFIG } from '../src/config.js';
 import { monthlyIncome, countTiles } from '../src/game/stats.js';
 import { taxHappiness, taxLevel } from '../src/game/taxes.js';
+import { households } from '../src/game/population.js';
 import { assignProtesters } from '../src/game/unrest.js';
 import { saveGame, loadGame } from '../src/game/save.js';
 
@@ -14,7 +15,8 @@ afterEach(restoreRandom);
 test('the tax sets the house income and stays within limits and steps', () => {
   const game = newGame();
   const s = game.state;
-  const houses = countTiles(s, 'house');
+  const houses = households(s);
+  assert.ok(houses >= 15, 'the city pays tax from the start');
   assert.equal(monthlyIncome(s).taxes, houses * CONFIG.taxes.start);
   game.setTaxRate(500);
   assert.equal(monthlyIncome(s).taxes, houses * 500);

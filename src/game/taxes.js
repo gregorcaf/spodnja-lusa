@@ -1,5 +1,5 @@
 // The municipal house tax: the mayor sets it. More tax means more money and grumpier citizens;
-// a very high tax also brings angry news, extra envy ("in Žlampe it's cheaper") and bigger protests.
+// a very high tax also brings angry news, extra envy ("in Maribor it's cheaper") and bigger protests.
 
 import { CONFIG } from '../config.js';
 import { clampCitizen } from './citizens.js';

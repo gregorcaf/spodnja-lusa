@@ -2,7 +2,7 @@
 // tile.upgrades = [upgrade ids]
 
 import { UPGRADES } from './content/upgrades.js';
-import { DISTRICTS, SIZE, idx, districtOf } from './map.js';
+import { DISTRICTS, W, H, idx, districtOf } from './map.js';
 import { applyEffect } from './effects.js';
 import { roadNetwork, isConnected } from './roads.js';
 
@@ -39,8 +39,8 @@ export function upgradeMonthly(state) {
   let income = 0;
   let upkeep = 0;
   const network = roadNetwork(state);
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       const tile = state.grid[idx(x, y)];
       for (const id of tile.upgrades || []) {
         const m = upgradesFor(tile.type).find((u) => u.id === id)?.monthly || 0;

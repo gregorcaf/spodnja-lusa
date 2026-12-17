@@ -1,15 +1,13 @@
-// Public buildings with their own rules: clinic, police, shop, vineyard and cemetery.
+// Public buildings with their own rules: clinic, police, shop and the education ladder.
 
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, restoreRandom, findTile } from './helpers.js';
 import { CONFIG } from '../src/config.js';
-import { idx, districtOf } from '../src/game/map.js';
-import { population } from '../src/game/population.js';
+import { idx, districtOf, DISTRICTS } from '../src/game/map.js';
 import { monthlyIncome } from '../src/game/stats.js';
 import { applyMonthlyUnrest, BURNABLE } from '../src/game/unrest.js';
-import { applyMonthlyServices, cemeteryMissing, partyWineBonus } from '../src/game/services.js';
-import { useLever } from '../src/game/levers.js';
+import { applyMonthlyServices } from '../src/game/services.js';
 
 afterEach(restoreRandom);
 
@@ -24,29 +22,11 @@ function place(game, type, district = null) {
   return p;
 }
 
-/** Adds finished blocks of flats until the population reaches `n`. */
-function growTo(game, n) {
-  while (population(game.state) < n) place(game, 'flats');
-}
-
 const avgHappy = (s) => s.citizens.reduce((a, c) => a + c.happy, 0) / s.citizens.length;
-
-test('a clinic needs enough residents', () => {
-  const game = newGame();
-  const s = game.state;
-  s.budget = 1e7;
-  const p = findTile(s, 'grass');
-  assert.equal(game.act('clinic', p.x, p.y).ok, false);
-  growTo(game, CONFIG.services.clinicMin);
-  const q = findTile(s, 'grass');
-  assert.equal(game.act('clinic', q.x, q.y).ok, true);
-});
 
 test('a working clinic lifts everyone a little every month', () => {
   const game = newGame();
   const s = game.state;
-  growTo(game, CONFIG.services.clinicMin);
-  place(game, 'cemetery'); // keep the "no cemetery" grumbling out of this test
   for (const c of s.citizens) c.happy = 50;
   applyMonthlyServices(s);
   assert.equal(avgHappy(s), 50);
@@ -59,7 +39,7 @@ test('a working clinic lifts everyone a little every month', () => {
 test('riots burn nothing where a police station stands', () => {
   const game = newGame();
   const s = game.state;
-  for (const d of [0, 1, 2, 3]) place(game, 'police', d);
+  for (const d of DISTRICTS) place(game, 'police', d.id);
   s.unrest = 'riot';
   const burnable = () => s.grid.filter((t) => BURNABLE.includes(t.type)).length;
   const before = burnable();
@@ -96,64 +76,7 @@ test('a shop cheers up its own district every month', () => {
   assert.ok(others.every((c) => c.happy === 50));
 });
 
-test('vineyards pay out at the September harvest only, and raise the affair risk', () => {
-  const game = newGame();
-  const s = game.state;
-  place(game, 'vineyard');
-  place(game, 'vineyard');
-  s.month = 5;
-  assert.equal(monthlyIncome(s).harvest, 0);
-  s.month = 8;
-  assert.equal(monthlyIncome(s).harvest, 2 * CONFIG.services.vineyardHarvest);
-  const affair = s.affair;
-  const news = applyMonthlyServices(s);
-  assert.equal(s.affair, affair + 2 * CONFIG.services.vineyardHarvestAffair);
-  assert.ok(news.some((n) => /Trgatev|trgatev/.test(n)));
-});
-
-test('local wine makes the party stronger (up to a limit)', () => {
-  const game = newGame();
-  const s = game.state;
-  assert.equal(partyWineBonus(s), 1);
-  place(game, 'firehouse'); // the party needs a fire station
-  for (let i = 0; i < 5; i++) place(game, 'vineyard');
-  const max = 1 + CONFIG.services.vineyardPartyMax * CONFIG.services.vineyardPartyBonus;
-  assert.equal(partyWineBonus(s), max);
-  for (const c of s.citizens) c.happy = 40;
-  assert.ok(useLever(s, 'party').ok);
-  assert.ok(Math.abs(avgHappy(s) - (40 + CONFIG.levers.party.happiness * max)) < 1e-9);
-});
-
-test('a big municipality without a cemetery grumbles until it gets one', () => {
-  const game = newGame();
-  const s = game.state;
-  assert.equal(cemeteryMissing(s), false, 'small villages don’t mind yet');
-  growTo(game, CONFIG.services.cemeteryNeededAt);
-  assert.equal(cemeteryMissing(s), true);
-  for (const c of s.citizens) c.happy = 50;
-  applyMonthlyServices(s);
-  assert.equal(avgHappy(s), 50 + CONFIG.services.cemeteryMissingHappy);
-  place(game, 'cemetery');
-  assert.equal(cemeteryMissing(s), false);
-});
-
-test('a cemetery makes its own district sad and the others relieved', () => {
-  const game = newGame();
-  const s = game.state;
-  for (const c of s.citizens) {
-    c.happy = 50;
-    c.envy = 30;
-  }
-  const p = place(game, 'cemetery', 0);
-  const home = districtOf(p.x, p.y);
-  const b = CONFIG.buildings.cemetery;
-  for (const c of s.citizens) {
-    if (c.home === home) assert.equal(c.happy, 50 + b.homeHappy);
-    else assert.ok(c.envy < 30, 'others are relieved');
-  }
-});
-
-test('the education ladder: each step needs the previous one and enough residents', async () => {
+test('the education ladder: each step needs the previous one', async () => {
   const { educationLevel, educationIncome } = await import('../src/game/education.js');
   const game = newGame();
   const s = game.state;
@@ -161,7 +84,6 @@ test('the education ladder: each step needs the previous one and enough resident
   const p = findTile(s, 'grass');
   // A school without a kindergarten: no.
   assert.equal(game.act('school', p.x, p.y).ok, false);
-  growTo(game, CONFIG.education.minPop.faculty);
   assert.equal(educationIncome(s), 0);
   for (const type of ['kindergarten', 'school', 'highschool', 'faculty']) place(game, type);
   assert.equal(educationLevel(s), 4);
@@ -187,4 +109,36 @@ test('a road dragged across the map is one L-shaped stretch, existing roads are 
   s.budget = 0;
   const b = findTile(s, 'grass');
   assert.equal(game.actMany('road', [b]).ok, false);
+});
+
+test('a bike-share station cheers up its district every month', () => {
+  const game = newGame();
+  const s = game.state;
+  const p = place(game, 'bikes');
+  for (const c of s.citizens) c.happy = 50;
+  applyMonthlyServices(s);
+  const d = districtOf(p.x, p.y);
+  assert.ok(s.citizens.filter((c) => c.home === d).every((c) => c.happy === 50 + CONFIG.services.bikesMonthlyHappy));
+  assert.ok(s.citizens.filter((c) => c.home !== d).every((c) => c.happy === 50));
+});
+
+test('tourist apartments pay well, and their neighbours grow envious every month', () => {
+  const game = newGame();
+  const s = game.state;
+  const base = monthlyIncome(s).business;
+  const p = place(game, 'apartments');
+  assert.equal(monthlyIncome(s).business - base, CONFIG.buildings.apartments.income);
+  for (const c of s.citizens) c.envy = 20;
+  applyMonthlyServices(s);
+  const d = districtOf(p.x, p.y);
+  assert.ok(s.citizens.filter((c) => c.home === d).every((c) => c.envy === 20 + CONFIG.services.apartmentsMonthlyEnvy));
+  assert.ok(s.citizens.filter((c) => c.home !== d).every((c) => c.envy === 20));
+});
+
+test('a parking garage earns parking fees', () => {
+  const game = newGame();
+  const s = game.state;
+  const base = monthlyIncome(s).business;
+  place(game, 'garage');
+  assert.equal(monthlyIncome(s).business - base, CONFIG.buildings.garage.income);
 });

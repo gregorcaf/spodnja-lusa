@@ -5,12 +5,8 @@
 // Positions are in tile coordinates; the renderer animates along `path` by `progress`.
 
 import { CONFIG } from '../config.js';
-import { DISTRICTS, SIZE, HALF, idx, districtOf, inBounds, isWalkable, activeDistricts, districtCenter } from './map.js';
+import { DISTRICTS, W, H, idx, districtOf, inBounds, isWalkable, activeDistricts, districtCenter, roadSeedIndices, rubbleTile, landmarkById } from './map.js';
 
-/** A random district that exists (the four quarters or a bought hamlet). */
-function randomDistrict(state) {
-  return pick(activeDistricts(state)).id;
-}
 import { applyEffect } from './effects.js';
 import { findFirehouses } from './levers.js';
 import { pick, capitalize, fillTemplate, formatEuro, randFloat } from './util.js';
@@ -18,14 +14,20 @@ import { pick, capitalize, fillTemplate, formatEuro, randFloat } from './util.js
 // ---------------------------------------------------------------------------
 // Helpers
 
+/** A random district of the city. */
+function randomDistrict(state) {
+  return pick(activeDistricts(state)).id;
+}
+
 /** A fire station that is built (not still under scaffolding) and reachable by road. */
 function hasFireBrigade(state) {
   return findFirehouses(state).some((f) => state.grid[idx(f.x, f.y)].build?.phase !== 'construction');
 }
 
+/** Tiles inside the city that pass the test. */
 function tilesOf(state, test) {
   const out = [];
-  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (test(state.grid[idx(x, y)].type, x, y)) out.push({ x, y });
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (districtOf(x, y) >= 0 && test(state.grid[idx(x, y)].type, x, y)) out.push({ x, y });
   return out;
 }
 
@@ -115,7 +117,7 @@ export const MAP_EVENTS = {
     announce: 'Traktor je obstal sredi glavne ceste {loc}! Klikni, da ga odvlečejo.',
     spawn(state) {
       // On one of the main roads.
-      const main = tilesOf(state, (t, x, y) => t === 'road' && (x === HALF - 1 || x === HALF || y === HALF - 1 || y === HALF));
+      const main = tilesOf(state, (t, x, y) => t === 'road' && (roadSeedIndices().includes(idx(x, y))));
       if (!main.length) return null;
       const tile = pick(main);
       return { district: districtOf(tile.x, tile.y), tile, path: [tile] };
@@ -128,7 +130,7 @@ export const MAP_EVENTS = {
     ignoreHint: 'Sicer: zastoj, sreča vseh −3',
     expire: () => ({
       effect: { happy: -3 },
-      news: 'Traktor je pol dneva stal sredi glavne ceste {loc}. Zastoj je segal do Zgornjih Žlamp.',
+      news: 'Traktor je pol dneva stal sredi glavne ceste {loc}. Zastoj je segal do obvoznice.',
     }),
   },
 
@@ -160,16 +162,17 @@ export const MAP_EVENTS = {
     duration: 0.4,
     // With a working fire station the local firefighters are on their way at once: the house is
     // saved either way, and the mayor can only show up for the photo. Without one, someone has
-    // to call the firefighters from Žlampe – or the house burns down.
+    // to call the city's professional brigade – or the house burns down.
     durationFor: (state) => (hasFireBrigade(state) ? 0.25 : 0.4),
     announce: (state) => (hasFireBrigade(state) ? 'Gori hiša {loc}! Domači gasilci že hitijo tja.' : 'Gori hiša {loc}! Klikni, da pokličeš gasilce.'),
     spawn(state) {
-      const houses = tilesOf(state, (t) => t === 'house');
+      // A new house, or a flat somewhere in the existing city.
+      const houses = tilesOf(state, (t) => t === 'house' || t === 'urban');
       if (!houses.length) return null;
       const tile = pick(houses);
       return { district: districtOf(tile.x, tile.y), tile, path: [tile] };
     },
-    action: (state) => (hasFireBrigade(state) ? 'Pojdi h gasilcem (fotografija za glasilo)' : `Pokliči gasilce iz Žlamp (${formatEuro(3000)})`),
+    action: (state) => (hasFireBrigade(state) ? 'Pojdi h gasilcem (fotografija za glasilo)' : `Pokliči gasilsko brigado (${formatEuro(3000)})`),
     click: (state) =>
       hasFireBrigade(state)
         ? {
@@ -178,7 +181,7 @@ export const MAP_EVENTS = {
           }
         : {
             effect: { budget: -3000, envy: 4 },
-            news: 'Gasilci iz Zgornjih Žlamp so pogasili požar {loc}. Račun: 3.000 € in veliko zbadanja.',
+            news: 'Gasilska brigada je pogasila požar {loc}. Račun: 3.000 € in pripomba, da bi lahko imeli svoje gasilce.',
           },
     ignoreHint: (state) =>
       hasFireBrigade(state) ? 'Sicer: gasilci ga pogasijo sami, župan pa zamudi fotografijo.' : 'Sicer: hiša pogori, sreča v kraju −6',
@@ -189,12 +192,15 @@ export const MAP_EVENTS = {
       }
       const t = ev.tile;
       const tile = state.grid[idx(t.x, t.y)];
+      // A new house burns down; in the old city "only" a flat burns out (the block stays).
       const burned = tile.type === 'house';
-      if (burned) state.grid[idx(t.x, t.y)] = { type: 'grass', variant: tile.variant };
+      if (burned) state.grid[idx(t.x, t.y)] = rubbleTile(idx(t.x, t.y), 'house', tile.variant);
       return {
         effect: { districtHappy: -6 },
         tiles: burned ? [t] : [],
-        news: 'Hiša {loc} je pogorela do tal. Gasilcev ni poklical nihče, vsi so snemali s telefoni.',
+        news: burned
+          ? 'Hiša {loc} je pogorela do tal. Gasilcev ni poklical nihče, vsi so snemali s telefoni.'
+          : 'Stanovanje {loc} je pogorelo. Gasilcev ni poklical nihče, sosedje so snemali s telefoni.',
       };
     },
   },
@@ -221,7 +227,153 @@ export const MAP_EVENTS = {
         ? { effect: { affair: 10 }, news: 'Novinar je objavil članek »Kdo je pravzaprav bratranec?«. Telefoni na občini ne nehajo zvoniti.' }
         : { effect: { propaganda: 2 }, news: 'Novinar je napisal reportažo o naši idilični občini {loc}. Nič ni našel. Še.' },
   },
+
+  // --- City events ---------------------------------------------------------
+
+  tourists: {
+    icon: '🧳',
+    name: 'Turisti na Tromostovju',
+    duration: 0.5,
+    announce: 'Turistična skupina je zaprla Tromostovje {loc}! Domačini ne pridejo ne naprej ne nazaj.',
+    spawn: (state) => spotAtLandmark(state, 'tromostovje'),
+    action: () => `Pošlji Kavalirja in vodiča (${formatEuro(800)})`,
+    click: () => ({
+      effect: { budget: -800, districtHappy: 3, propaganda: 1 },
+      news: 'Kavalir je turiste odpeljal na grad. Domačini so prečkali most prvič ta teden.',
+    }),
+    ignoreHint: 'Sicer: jezni domačini v Centru, sreča −4',
+    expire: () => ({
+      effect: { districtHappy: -4 },
+      news: 'Turisti so dve uri fotografirali Tromostovje. Domačinka je zamudila k zdravniku in napisala pismo bralcev.',
+    }),
+  },
+
+  pothole: {
+    icon: '🕳️',
+    name: 'Luknja na cesti',
+    duration: 0.6,
+    announce: 'Na glavni cesti {loc} se je odprla luknja, v kateri bi se lahko kopal.',
+    spawn: (state) => {
+      const main = tilesOf(state, (t, x, y) => t === 'road' && roadSeedIndices().includes(idx(x, y)));
+      const tile = main.length ? pick(main) : null;
+      return tile ? { district: districtOf(tile.x, tile.y), tile, path: [tile] } : null;
+    },
+    action: () => `Zakrpaj jo (${formatEuro(1500)})`,
+    click: () => ({
+      effect: { budget: -1500, districtHappy: 3 },
+      news: 'Luknjo {loc} so zakrpali v rekordnem času. Krpa je že vidno večja od luknje.',
+    }),
+    ignoreHint: 'Sicer: počene gume in jezni vozniki, sreča v četrti −5',
+    expire: () => ({
+      effect: { districtHappy: -5, envy: 1 },
+      news: 'Luknja {loc} je dobila svojo Facebook stran in 3.000 sledilcev. Avtomehaniki so zadovoljni.',
+    }),
+  },
+
+  protest: {
+    icon: '📢',
+    name: 'Protest pred parlamentom',
+    duration: 0.5,
+    announce: 'Na Trgu republike se zbirajo protestniki. Transparenti so ročno poslikani – in jezni.',
+    spawn: (state) => spotAtLandmark(state, 'parlament'),
+    action: () => 'Pojdi med ljudi in jih poslušaj',
+    click: () => ({
+      effect: { happy: 2, envy: -2, propaganda: 2 },
+      news: 'Župan je protestnikom razdelil čaj in poslušal. Zdaj protestirajo malo manj in malo bolj vljudno.',
+    }),
+    ignoreHint: 'Sicer: fovšija vseh +3, tveganje afere +3',
+    expire: () => ({
+      effect: { envy: 3, affair: 3 },
+      news: 'Protest se je razšel. Na Facebooku pa se šele začenja.',
+    }),
+  },
+
+  scooters: {
+    icon: '🛴',
+    name: 'Skiroji povsod',
+    duration: 0.5,
+    announce: 'Izposojeni skiroji so zasuli pločnik {loc}. Babica s cekarjem je obtičala.',
+    spawn: (state) => {
+      const district = randomDistrict(state);
+      const roads = tilesOf(state, (t, x, y) => isWalkable(t) && districtOf(x, y) === district);
+      const tile = roads.length ? pick(roads) : null;
+      return tile ? { district, tile, path: [tile] } : null;
+    },
+    action: () => `Pospravi jih (${formatEuro(600)})`,
+    click: () => ({
+      effect: { budget: -600, districtHappy: 2 },
+      news: 'Komunala je skiroje {loc} zložila ob steno. Do jutra jih bo spet nekdo razmetal.',
+    }),
+    ignoreHint: 'Sicer: novice pišejo o kaosu, sreča v četrti −3, glasilo −2',
+    expire: () => ({
+      effect: { districtHappy: -3, propaganda: -2 },
+      news: 'Časopis je objavil fotografijo pločnika {loc}, polnega skirojev. Naslov: »Mesto za pešce?«',
+    }),
+  },
+
+  film: {
+    icon: '🎬',
+    name: 'Snemanje filma',
+    duration: 0.5,
+    announce: 'Filmska ekipa bi {loc} za tri dni zaprla ulico. Plačajo dobro, sosedje pa so že nataknili obraz.',
+    spawn: (state) => {
+      const district = randomDistrict(state);
+      const roads = tilesOf(state, (t, x, y) => isWalkable(t) && districtOf(x, y) === district);
+      const tile = roads.length ? pick(roads) : null;
+      return tile ? { district, tile, path: [tile] } : null;
+    },
+    action: () => `Dovoli snemanje (+${formatEuro(5000)})`,
+    click: () => ({
+      effect: { budget: 5000, districtHappy: -4, propaganda: 3 },
+      news: 'Snemanje {loc} je končano. Mesto je zaslužilo, soseda pa sta dobila vlogo statista in zdaj ne govorita z nikomer.',
+    }),
+    ignoreHint: 'Sicer: ekipa gre snemat v Maribor',
+    expire: () => ({
+      effect: { envy: 1 },
+      news: 'Filmska ekipa je odšla snemat v Maribor. Tam so jih sprejeli s cvetjem.',
+    }),
+  },
+
+  roadworks: {
+    icon: '🚧',
+    name: 'Prekopana cesta',
+    duration: 0.6,
+    announce: 'Ulico {loc} so prekopali »za en teden«. Izvajalec ne odgovarja na klice.',
+    spawn: (state) => {
+      const district = randomDistrict(state);
+      const roads = tilesOf(state, (t, x, y) => isWalkable(t) && districtOf(x, y) === district);
+      const tile = roads.length ? pick(roads) : null;
+      return tile ? { district, tile, path: [tile] } : null;
+    },
+    action: () => `Pritisni na izvajalca (${formatEuro(2000)})`,
+    click: () => ({
+      effect: { budget: -2000, districtHappy: 4, affair: 1 },
+      news: 'Po županovem klicu so ulico {loc} zasuli v dveh dneh. Kako, nihče ne ve. Bolje, da ne vemo.',
+    }),
+    ignoreHint: 'Sicer: ulica ostane prekopana mesece, sreča v četrti −6',
+    expire: () => ({
+      effect: { districtHappy: -6 },
+      news: 'Ulica {loc} je prekopana že tretji mesec. Domačini so v jarku posadili rože.',
+    }),
+  },
 };
+
+/** The nearest road tile to a landmark (where crowds and buses stand). */
+function spotAtLandmark(state, id) {
+  const l = landmarkById(id);
+  if (!l) return null;
+  let best = null;
+  for (let y = l.y - 4; y <= l.y + 4; y++) {
+    for (let x = l.x - 4; x <= l.x + 4; x++) {
+      if (!inBounds(x, y) || !isWalkable(state.grid[idx(x, y)].type)) continue;
+      const d = Math.hypot(x - l.x, y - l.y);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+  }
+  if (!best) return null;
+  const tile = { x: best.x, y: best.y };
+  return { district: districtOf(tile.x, tile.y), tile, path: [tile] };
+}
 
 export const MAP_EVENT_TYPES = Object.keys(MAP_EVENTS);
 

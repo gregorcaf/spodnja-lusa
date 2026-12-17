@@ -14,6 +14,9 @@ function partyGame(seed) {
   s.mapEventTimer = 1e9;
   const g = findTile(s, 'grass');
   game.act('firehouse', g.x, g.y);
+  // A road the mayor built: the drunk tanker needs something it is allowed to wreck.
+  const r = findTile(s, 'grass');
+  game.act('road', r.x, r.y);
   return game;
 }
 

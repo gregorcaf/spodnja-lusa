@@ -1941,54 +1941,6 @@ button {
   border-color: #f2c230;
 }
 
-/* ---------- Hamlets ---------- */
-
-.sale-label {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-}
-
-.sale-label > * {
-  display: block;
-  transform: translateX(-50%);
-  width: max-content;
-  margin: 0 auto;
-}
-
-.sale-label span:first-child {
-  background: #fbf6e6e6;
-  color: #8e1f15;
-  font-weight: 700;
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid #c0392b66;
-  box-shadow: 0 1px 4px #0003;
-}
-
-.sale-label .price {
-  font-size: 11px;
-  font-weight: 700;
-  color: #fff;
-  background: #00000080;
-  border-radius: 6px;
-  padding: 1px 6px;
-  margin-top: 3px;
-}
-
-.district-label.hamlet .name {
-  background: #fff3d6e6;
-}
-
-.hamlet-list {
-  margin: 8px 0 4px;
-  padding-left: 0;
-  list-style: none;
-  line-height: 1.7;
-}
-
 .report footer button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -2326,40 +2278,109 @@ button {
   text-overflow: ellipsis;
 }
 
-/* ---------- Naming the municipality (new game) ---------- */
-
-.name-row {
-  display: flex;
-  gap: 6px;
-  margin: 10px 0 4px;
+/* OpenStreetMap credit (the map is baked from OSM data, ODbL) */
+#attribution {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  z-index: 5;
+  font-size: 10px;
+  color: rgba(0, 0, 0, 0.55);
+  background: rgba(255, 255, 255, 0.55);
+  padding: 1px 6px;
+  border-radius: 4px;
+  pointer-events: auto;
+}
+#attribution a {
+  color: inherit;
 }
 
-.name-row input {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  font-size: 17px;
-  font-weight: 650;
-  padding: 9px 11px;
-  border: 1.5px solid var(--line);
+/* ---------- Projects and district services ---------- */
+
+.pj-list {
+  max-height: 62vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 10px;
+}
+.pj-card {
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fff;
-  color: var(--ink);
+  padding: 10px 12px;
+  background: #fffdf8;
 }
-
-.name-row input:focus {
-  outline: none;
-  border-color: var(--accent);
+.pj-card.done {
+  opacity: 0.7;
 }
-
-.name-row .dice {
+.pj-card p {
+  margin: 6px 0 8px;
+  font-size: 13px;
+}
+.pj-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.pj-icon {
+  font-size: 22px;
+}
+.pj-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pj-actions button {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.pj-status {
+  font-weight: 650;
+  font-size: 13px;
+}
+.pj-districts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.pj-district {
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 999px;
   border: 1.5px solid var(--line);
   background: #fffdf8;
+  color: var(--ink);
+}
+.pj-district.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.pj-services {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+}
+.pj-service {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: 1.5px solid var(--line);
   border-radius: 10px;
-  font-size: 20px;
-  padding: 0 10px;
+  background: #fffdf8;
+  color: var(--ink);
+}
+.pj-service:disabled {
+  opacity: 0.45;
 }
 
-.name-row .dice:hover {
-  border-color: var(--gold);
+.toast.clickable {
+  cursor: pointer;
+  pointer-events: auto;
+}
+.toast.clickable:hover {
+  filter: brightness(1.08);
 }

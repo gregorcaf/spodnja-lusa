@@ -2,17 +2,17 @@
 // monthly money and the upgrades that can be bought.
 
 import { CONFIG } from '../config.js';
-import { DISTRICTS, idx, districtOf } from '../game/map.js';
-import { BUILDINGS, TOOL_INFO, NO_ROAD } from '../game/texts.js';
+import { DISTRICTS, idx, districtOf, landmarkById, urbanResidents } from '../game/map.js';
+import { BUILDINGS, TOOL_INFO, NO_ROAD, URBAN_STYLES, LANDMARK_INFO } from '../game/texts.js';
 import { upgradesFor, checkUpgrade } from '../game/upgrades.js';
 import { describeEffect } from '../game/effects.js';
 import { taxRate } from '../game/taxes.js';
 import { householdsPer } from '../game/population.js';
-import { formatEuro } from '../game/util.js';
+import { formatEuro, groupThousands } from '../game/util.js';
 import { NEEDS_ROAD, hasRoadAccess } from '../game/roads.js';
 import { escapeHtml } from './tooltip.js';
 
-const ICONS = { ...Object.fromEntries(Object.entries(TOOL_INFO).map(([k, v]) => [k, v.icon])), church: '⛪' };
+const ICONS = Object.fromEntries(Object.entries(TOOL_INFO).map(([k, v]) => [k, v.icon]));
 
 export function createBuildingPanel(game, { onBuy, onRibbon }) {
   const el = document.getElementById('building-panel');
@@ -23,6 +23,7 @@ export function createBuildingPanel(game, { onBuy, onRibbon }) {
     const s = game.state;
     const { x, y } = current;
     const tile = s.grid[idx(x, y)];
+    if (tile.type === 'urban' || tile.landmark) return renderCity(tile, x, y);
     if (!BUILDINGS[tile.type] || tile.type === 'road') return close();
     const district = DISTRICTS[districtOf(x, y)];
     const b = CONFIG.buildings[tile.type];
@@ -71,6 +72,25 @@ export function createBuildingPanel(game, { onBuy, onRibbon }) {
     el.querySelector('.cp-close').addEventListener('click', close);
     el.querySelector('.bp-ribbon')?.addEventListener('click', () => onRibbon(x, y));
     el.querySelectorAll('.bp-buy').forEach((btn) => btn.addEventListener('click', () => onBuy(x, y, btn.dataset.id)));
+  }
+
+  /** The city that is already there: a block of houses or a landmark. Nothing to buy. */
+  function renderCity(tile, x, y) {
+    const district = DISTRICTS[districtOf(x, y)];
+    const l = tile.landmark ? landmarkById(tile.landmark) : null;
+    const info = l ? { name: l.name, ...LANDMARK_INFO[l.id] } : URBAN_STYLES[tile.style] || URBAN_STYLES.block;
+    const people = tile.type === 'urban' ? urbanResidents(idx(x, y)) : 0;
+    el.innerHTML = `
+      <div class="cp-head">
+        <span class="bp-icon">${info.icon || '🏙️'}</span>
+        <div><div class="cp-name">${escapeHtml(info.name)}</div><div class="cp-role">${district ? district.name : 'zunaj Ljubljane'}</div></div>
+        <button class="cp-close" title="Zapri">×</button>
+      </div>
+      <div class="cp-body">
+        ${people ? `<div class="bp-money">👥 ${groupThousands(people)}</div>` : ''}
+        <div class="muted">${escapeHtml(info.desc || '')}</div>
+      </div>`;
+    el.querySelector('.cp-close').addEventListener('click', close);
   }
 
   function open(x, y, clientX, clientY) {

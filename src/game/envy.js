@@ -1,13 +1,13 @@
 // Core mechanic: building in one district makes it happy and everyone else envious.
 
 import { CONFIG } from '../config.js';
-import { oppositeOf } from './map.js';
+import { DISTRICTS } from './map.js';
 import { clampCitizen } from './citizens.js';
 
 /** Envy multiplier for a citizen living in `home` when something happens in `district`. */
 export function envyFactor(home, district) {
   const base = CONFIG.envy.multiplier;
-  return home === oppositeOf(district) ? base * CONFIG.envy.oppositeMultiplier : base;
+  return DISTRICTS[district]?.rivals.includes(home) ? base * CONFIG.envy.rivalMultiplier : base;
 }
 
 /**

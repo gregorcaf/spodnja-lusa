@@ -51,7 +51,7 @@ test('cards do not repeat until the pool is used up', () => {
 test('every wish and thought fills its placeholders for both genders', () => {
   for (const female of [false, true]) {
     for (const w of WISHES) {
-      const text = fillTemplate(w.text, { loc: 'v Spodnji vasi', Loc: 'V Spodnji vasi' }, female);
+      const text = fillTemplate(w.text, { loc: 'v Šiški', Loc: 'V Šiški' }, female);
       assert.ok(!unfilled(text), `${w.id}: ${text}`);
     }
   }

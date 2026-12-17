@@ -13,28 +13,25 @@ import { attachHelp } from './tooltip.js';
 import { toolHelp, leverHelp, taxHelp } from './help.js';
 
 /** Building groups, each its own menu. */
-const BUILD_MENUS = [
-  { id: 'homes', icon: '🏠', name: 'Bivanje', tools: ['road', 'house', 'flats', 'tower', 'roundabout'] },
-  { id: 'public', icon: '🏛️', name: 'Javno', tools: ['firehouse', 'clinic', 'police', 'cemetery', 'hall'] },
-  { id: 'edu', icon: '🎓', name: 'Šolstvo', tools: ['kindergarten', 'school', 'highschool', 'faculty'] },
-  { id: 'business', icon: '💼', name: 'Posel', tools: ['inn', 'shop', 'factory', 'vineyard'] },
-];
+// The city is already built: the mayor starts projects and orders services per district
+// (ui/projectsPanel.js) instead of placing buildings on tiles.
+const BUILD_MENUS = [];
 const OTHER_MENUS = {
   levers: { icon: '🤝', name: 'Vzvodi', title: 'Županovi vzvodi' },
   tax: { icon: '💶', name: 'Davek', title: 'Davek na gospodinjstvo' },
 };
 
-export function createSidebar(el, game, { onToolChange, onLever, onNextMonth, onBlocked }) {
+export function createSidebar(el, game, { onToolChange, onLever, onNextMonth, onBlocked, onProjects, onServices }) {
   let selected = null;
-  let menu = null; // open flyout: 'homes' | 'public' | 'business' | 'levers' | 'tax' | null
+  let menu = null; // open flyout: 'homes' | 'traffic' | 'public' | 'edu' | 'business' | 'levers' | 'tax' | null
 
   const railButton = (attrs, icon, label) => `<button class="rail-btn" ${attrs}><span class="r-icon">${icon}</span><small>${label}</small></button>`;
   el.innerHTML = `
     <nav class="rail" aria-label="Orodja">
       ${railButton('data-tool="inspect"', TOOL_INFO.inspect.icon, 'Na teren')}
-      ${railButton('data-tool="demolish"', TOOL_INFO.demolish.icon, 'Podiranje')}
       <div class="rail-sep"></div>
-      ${BUILD_MENUS.map((m) => railButton(`data-menu="${m.id}" title="${m.name}"`, m.icon, m.name)).join('')}
+      ${railButton('data-panel="projects" title="Veliki projekti mesta"', '🏗️', 'Projekti')}
+      ${railButton('data-panel="services" title="Vrtci, šole, ambulante … po četrtih"', '🏘️', 'V četrti')}
       <div class="rail-sep"></div>
       ${railButton('data-menu="levers" title="Županovi vzvodi"', OTHER_MENUS.levers.icon, OTHER_MENUS.levers.name)}
       ${railButton('data-menu="tax"', OTHER_MENUS.tax.icon, '<span id="rail-tax"></span>')}
@@ -74,11 +71,13 @@ export function createSidebar(el, game, { onToolChange, onLever, onNextMonth, on
   attachHelp(el.querySelector('[data-menu="tax"]'), () => taxHelp(game));
   el.querySelector('.flyout-close').addEventListener('click', () => closeMenu());
   el.querySelector('#next-month').addEventListener('click', onNextMonth);
+  el.querySelector('[data-panel="projects"]').addEventListener('click', () => onProjects?.());
+  el.querySelector('[data-panel="services"]').addEventListener('click', () => onServices?.());
   for (const b of menuButtons) b.addEventListener('click', () => (menu === b.dataset.menu ? closeMenu() : openMenu(b.dataset.menu)));
 
-  // »Na teren« and »Podiranje«: tools right on the bar.
   const toolButtons = {};
-  for (const id of ['inspect', 'demolish']) {
+  // »Na teren«: the tool right on the bar.
+  for (const id of ['inspect']) {
     const b = el.querySelector(`.rail [data-tool="${id}"]`);
     b.addEventListener('click', () => {
       setTool(id === 'inspect' ? null : id);
@@ -157,7 +156,7 @@ export function createSidebar(el, game, { onToolChange, onLever, onNextMonth, on
     const s = game.state;
     for (const id of TOOLS) {
       const b = toolButtons[id];
-      if (id === 'demolish') continue;
+      if (!b || id === 'demolish') continue; // only tools that are on the bar
       // Three looks: buildable, too expensive (grey, red price), locked by a condition (grey, 🔒).
       const blocked = toolBlocked(s, id);
       b.querySelector('.t-cost').textContent = blocked?.kind === 'locked' ? `🔒 ${blocked.label ?? `${blocked.need} preb.`}` : formatEuro(toolCost(id));

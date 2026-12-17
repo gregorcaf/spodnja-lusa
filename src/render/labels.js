@@ -2,22 +2,13 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { DISTRICTS, CORE_SIZE, PLOTS, activeDistricts, districtCenter } from '../game/map.js';
+import { activeDistricts, districtCenter } from '../game/map.js';
 import { tileToWorld } from './coords.js';
 
-// Quarter labels sit towards their outer corner; hamlet labels in the middle of their plot.
-const INSET = CORE_SIZE / 2 - 1.6;
-const CORNERS = [
-  [-INSET, -INSET],
-  [INSET, -INSET],
-  [-INSET, INSET],
-  [INSET, INSET],
-];
-
 function labelPos(id) {
-  if (id < 4) return new THREE.Vector3(CORNERS[id][0], 0, CORNERS[id][1]);
   const c = districtCenter(id);
-  return tileToWorld(c.x, c.y);
+  const p = tileToWorld(c.x, c.y);
+  return p.setY(p.y + 0.3);
 }
 
 export class Labels {
@@ -28,7 +19,6 @@ export class Labels {
     this.tmp2 = new THREE.Vector3();
 
     this.districtEls = new Map(); // district id -> { el, extra, pos }
-    this.saleEls = new Map(); // plot id -> element ("na prodaj" with price)
 
     this.bubble = null; // { el, citizenId, remaining }
     this.bubbleTimer = 2;
@@ -53,7 +43,7 @@ export class Labels {
       const bar = el.querySelector('.em-bar > div');
       bar.style.width = `${(Math.max(0, r.left) * 100).toFixed(1)}%`;
       bar.classList.toggle('low', r.left < 0.3);
-      this.place(el, tileToWorld(r.x, r.y, this.tmp2).setY(1.0));
+      this.place(el, tileToWorld(r.x, r.y, this.tmp2).setY(this.tmp2.y + 1.0));
     }
     for (const [key, el] of this.ribbonMarkers) {
       if (!keep.has(key)) {
@@ -79,7 +69,7 @@ export class Labels {
         this.container.appendChild(el);
         this.noRoadMarkers.set(key, el);
       }
-      this.place(el, tileToWorld(b.x, b.y, this.tmp2).setY(0.9));
+      this.place(el, tileToWorld(b.x, b.y, this.tmp2).setY(this.tmp2.y + 0.9));
     }
     for (const [key, el] of this.noRoadMarkers) {
       if (!keep.has(key)) {
@@ -157,38 +147,20 @@ export class Labels {
         this.wishMarkers.set(id, el);
       }
       const head = this.tmp.copy(citizenLayer.figureById(id).pos);
-      head.y = 0.62;
+      head.y += 0.62;
       this.place(el, head.clone());
     }
   }
 
-  /** Labels for existing districts, and "for sale" tags (with price) on plots not bought yet. */
-  syncDistricts(state, price) {
+  /** A name label for every district. */
+  syncDistricts(state) {
     for (const d of activeDistricts(state)) {
       if (this.districtEls.has(d.id)) continue;
       const el = document.createElement('div');
-      el.className = `district-label${d.hamlet ? ' hamlet' : ''}`;
+      el.className = 'district-label';
       el.innerHTML = `<span class="name">${d.name}</span><span class="extra"></span>`;
       this.container.appendChild(el);
       this.districtEls.set(d.id, { el, extra: el.querySelector('.extra'), pos: labelPos(d.id) });
-    }
-    const owned = new Set(state.hamlets || []);
-    for (const plot of PLOTS) {
-      let el = this.saleEls.get(plot.id);
-      if (owned.has(plot.id)) {
-        if (el) {
-          el.remove();
-          this.saleEls.delete(plot.id);
-        }
-        continue;
-      }
-      if (!el) {
-        el = document.createElement('div');
-        el.className = 'sale-label';
-        this.container.appendChild(el);
-        this.saleEls.set(plot.id, el);
-      }
-      el.innerHTML = `<span>🏷️ ${DISTRICTS[plot.id].name}</span><span class="price">${price}</span>`;
     }
   }
 
@@ -232,10 +204,6 @@ export class Labels {
 
   update(dt, state, citizenLayer) {
     for (const d of this.districtEls.values()) this.place(d.el, d.pos);
-    for (const [id, el] of this.saleEls) {
-      const c = districtCenter(id);
-      this.place(el, tileToWorld(c.x, c.y, this.tmp2).setY(1.1));
-    }
     this.updateWishMarkers(state, citizenLayer);
 
     // Occasionally a random citizen says what they think.
@@ -252,7 +220,7 @@ export class Labels {
     if (this.bubble) {
       this.bubble.remaining -= dt;
       const head = this.tmp.copy(this.bubble.figure.pos);
-      head.y = 0.55;
+      head.y += 0.55;
       this.place(this.bubble.el, head.clone());
       if (this.bubble.remaining <= 0) this.hideBubble();
     }

@@ -30,15 +30,25 @@ test('every event can start, be clicked and be ignored, with readable news', () 
   }
 });
 
-test('an ignored fire burns the house down; a clicked one saves it', () => {
+/** What an unattended fire leaves: a new house burns down, an old city block stays. */
+const afterFire = (type) => (type === 'house' ? 'grass' : type);
+
+test('an ignored fire burns a new house down; a clicked one saves it', () => {
   for (const click of [true, false]) {
-    const game = newGame();
-    game.state.mapEventTimer = 1e9;
-    const ev = game.startMapEvent('fire');
-    const { x, y } = ev.tile;
-    if (click) game.clickMapEvent();
-    else runOut(game);
-    assert.equal(tileType(game.state, x, y), click ? 'house' : 'grass');
+    for (let seed = 1; seed <= 6; seed++) {
+      const game = newGame({ seed });
+      game.state.mapEventTimer = 1e9;
+      const h = findTile(game.state, 'grass');
+      game.act('house', h.x, h.y);
+      delete game.state.grid[idx(h.x, h.y)].build;
+      const ev = game.startMapEvent('fire');
+      const { x, y } = ev.tile;
+      const before = tileType(game.state, x, y);
+      assert.ok(['house', 'urban'].includes(before));
+      if (click) game.clickMapEvent();
+      else runOut(game);
+      assert.equal(tileType(game.state, x, y), click ? before : afterFire(before));
+    }
   }
 });
 
@@ -69,16 +79,18 @@ test('with a fire station nobody has to click: the firefighters save the house o
   const ev = game.startMapEvent('fire');
   assert.match(game.describeMapEvent().announce, /gasilci že hitijo/);
   const { x, y } = ev.tile;
+  const before = tileType(s, x, y);
   runOut(game);
-  assert.equal(tileType(s, x, y), 'house');
+  assert.equal(tileType(s, x, y), before);
 });
 
 test('a fire station still under scaffolding sends nobody', () => {
   const game = withFireStation({ finished: false });
   const ev = game.startMapEvent('fire');
   const { x, y } = ev.tile;
+  const before = tileType(game.state, x, y);
   runOut(game);
-  assert.equal(tileType(game.state, x, y), 'grass');
+  assert.equal(tileType(game.state, x, y), afterFire(before));
 });
 
 test('an ignored journalist only hurts when there is something to find', () => {

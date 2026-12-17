@@ -42,7 +42,7 @@ export function showMonthReport(r, { onOpen, onClose } = {}) {
   const modal = document.getElementById('modal');
   const unrestRow =
     r.unrest !== 'calm'
-      ? `<div class="report-unrest ${r.unrest}">${UNREST[r.unrest].label}: ${r.unrest === 'riot' ? 'občina gori, dobesedno.' : 'občani so na ulicah.'}</div>`
+      ? `<div class="report-unrest ${r.unrest}">${UNREST[r.unrest].label}: ${r.unrest === 'riot' ? 'mesto gori, dobesedno.' : 'meščani so na ulicah.'}</div>`
       : '';
   modal.innerHTML = `
     <div class="report" role="dialog" aria-modal="true">
@@ -56,10 +56,9 @@ export function showMonthReport(r, { onOpen, onClose } = {}) {
           <tr><td>Osnovni prihodki</td><td>${formatEuro(r.income.base)}</td></tr>
           <tr><td>Davki <span class="muted">(${r.income.houses} gospodinjstev × ${formatEuro(r.income.rate)})</span></td><td>${formatEuro(r.income.taxes)}</td></tr>
           ${r.income.business ? `<tr><td>Podjetja in storitve</td><td>${formatEuro(r.income.business)}</td></tr>` : ''}
-          ${r.income.education ? `<tr class="pos-ink"><td>🎓 Izobraženi krajani</td><td>${formatEuro(r.income.education)}</td></tr>` : ''}
-          ${r.income.harvest ? `<tr class="pos-ink"><td>🍇 Trgatev</td><td>${formatEuro(r.income.harvest)}</td></tr>` : ''}
+          ${r.income.education ? `<tr class="pos-ink"><td>🎓 Izobraženi meščani</td><td>${formatEuro(r.income.education)}</td></tr>` : ''}
           ${r.income.strike ? `<tr class="neg-ink"><td>Davčna stavka protestnikov</td><td>${formatEuro(-r.income.strike)}</td></tr>` : ''}
-          <tr><td>Plače in kava občinske uprave</td><td>${formatEuro(-r.expenses.base)}</td></tr>
+          <tr><td>Plače in kava mestne uprave</td><td>${formatEuro(-r.expenses.base)}</td></tr>
           <tr><td>Vzdrževanje objektov</td><td>${formatEuro(-r.expenses.upkeep)}</td></tr>
           ${r.damage?.cost ? `<tr class="neg-ink"><td>${r.unrest === 'riot' ? 'Sanacija po neredih' : 'Popravila po protestih'}</td><td>${formatEuro(-r.damage.cost)}</td></tr>` : ''}
           <tr class="sum"><td>Mesečni saldo</td><td class="${r.balance >= 0 ? 'pos-ink' : 'neg-ink'}">${formatEuro(r.balance, { sign: true })}</td></tr>

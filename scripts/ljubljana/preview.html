@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ljubljana bake preview</title>
+<style>
+  body { margin: 16px; font: 13px system-ui, sans-serif; background: #f4f2ec; color: #222; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; }
+  canvas { image-rendering: pixelated; border: 1px solid #999; }
+  .legend span { display: inline-block; margin-right: 10px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<!-- Debug view of the baked map (not part of the game). Open it through the dev server:
+     npm run dev, then /scripts/ljubljana/preview.html -->
+<h3>Ljubljana bake preview</h3>
+<div class="legend" id="legend"></div>
+<div class="row">
+  <canvas id="types"></canvas>
+  <canvas id="districts"></canvas>
+</div>
+<script type="module">
+  const data = await (await fetch('/src/maps/ljubljana.data.json')).json();
+  const S = 10;
+  const COLORS = { '.': '#9fd07a', r: '#555', b: '#d0a040', w: '#2a7fd0', p: '#5fbf4a', f: '#2f7a33', u: '#c9b9a0', x: '#9a7050', k: '#8a3a8a', l: '#e0302a' };
+  const NAMES = { '.': 'meadow', r: 'road', b: 'bridge', w: 'water', p: 'park', f: 'forest', u: 'urban', x: 'brownfield', k: 'rail', l: 'landmark' };
+  document.getElementById('legend').innerHTML = Object.entries(COLORS).map(([k, c]) => `<span><i style="background:${c}"></i>${NAMES[k]}</span>`).join('');
+  const draw = (id, color, labels) => {
+    const cv = document.getElementById(id);
+    cv.width = data.w * S;
+    cv.height = data.h * S;
+    const g = cv.getContext('2d');
+    for (let y = 0; y < data.h; y++) for (let x = 0; x < data.w; x++) {
+      g.fillStyle = color(x, y);
+      g.fillRect(x * S, y * S, S, S);
+    }
+    g.font = 'bold 10px system-ui';
+    g.fillStyle = '#000';
+    for (const l of labels) g.fillText(l.text, l.x * S, l.y * S);
+  };
+  const hue = (i) => `hsl(${(i * 67) % 360} 60% ${i < 0 ? 20 : 65}%)`;
+  draw('types', (x, y) => {
+    const c = COLORS[data.tiles[y][x]];
+    const h = Number(data.heights[y][x]);
+    return h ? `color-mix(in srgb, ${c}, #fff ${h * 8}%)` : c;
+  }, data.landmarks.map((l) => ({ text: l.id, x: l.x, y: l.y })));
+  draw('districts', (x, y) => {
+    const d = data.districts[y][x];
+    return d === '-' ? '#333' : hue(d.charCodeAt(0) - 65);
+  }, data.districtList.map((d) => ({ text: d.name, x: d.center.x, y: d.center.y })));
+</script>
+</body>
+</html>

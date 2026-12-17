@@ -1,10 +1,10 @@
-// Road access: buildings only work when they touch a road connected to the main roads.
+// Road access: buildings only work when they touch a road connected to the city's network.
 
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, restoreRandom, findTile } from './helpers.js';
 import { CONFIG } from '../src/config.js';
-import { idx, CORE } from '../src/game/map.js';
+import { idx, W, districtOf } from '../src/game/map.js';
 import { roadNetwork, hasRoadAccess, disconnectedBuildings } from '../src/game/roads.js';
 import { population } from '../src/game/population.js';
 import { monthlyIncome } from '../src/game/stats.js';
@@ -55,18 +55,48 @@ test('a house without a road stays empty until a road reaches it', () => {
 test('cutting a road cuts off the buildings behind it', () => {
   const game = newGame();
   const s = game.state;
-  // Zgornja vas side street (core row y=3, x 1–6) joins the main road at x=6; houses hang off it.
+  s.budget = 1e6;
+  // A spur road the mayor builds off a street, with a house at its end; then the spur goes.
+  const net = roadNetwork(s);
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const grass = (x, y) => s.grid[idx(x, y)]?.type === 'grass' && districtOf(x, y) >= 0;
+  let spur = null;
+  let home = null;
+  for (let i = 0; i < s.grid.length && !spur; i++) {
+    const x = i % W;
+    const y = Math.floor(i / W);
+    if (!grass(x, y) || !hasRoadAccess(s, x, y, net)) continue;
+    for (const [dx, dy] of dirs) {
+      const hx = x + dx;
+      const hy = y + dy;
+      // The house tile may touch no road except the spur.
+      if (grass(hx, hy) && dirs.every(([ex, ey]) => !net.has(idx(hx + ex, hy + ey)))) {
+        spur = { x, y };
+        home = { x: hx, y: hy };
+        break;
+      }
+    }
+  }
+  assert.ok(spur, 'a meadow by a street with another meadow behind it');
+  game.act('road', spur.x, spur.y);
+  game.act('house', home.x, home.y);
+  finish(game, home);
   const before = population(s);
-  game.act('demolish', CORE + 6, CORE + 3);
-  assert.ok(disconnectedBuildings(s).length > 0, 'some houses lost their road');
-  assert.ok(population(s) < before, 'and their residents');
+  assert.equal(game.act('demolish', spur.x, spur.y).ok, true);
+  assert.ok(disconnectedBuildings(s).length > 0, 'the house lost its road');
+  assert.ok(population(s) < before, 'and its residents');
+});
+
+test('the city\'s own streets cannot be torn down', () => {
+  const game = newGame();
+  const street = findTile(game.state, 'road');
+  assert.equal(game.act('demolish', street.x, street.y).ok, false);
 });
 
 test('a factory with no road earns nothing', () => {
   const game = newGame();
   const s = game.state;
   s.budget = 1e6;
-  CONFIG.population.factoryMin = 0;
   const base = monthlyIncome(s).business;
   const spot = remoteMeadow(s);
   game.act('factory', spot.x, spot.y);

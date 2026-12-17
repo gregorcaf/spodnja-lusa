@@ -1,58 +1,41 @@
 // Citizens: creation, characters and state-dependent thoughts.
 
 import { CONFIG } from '../config.js';
-import { DISTRICTS, SIZE, idx, districtOf } from './map.js';
-import { CITIZEN_NAMES, CHARACTERS, THOUGHTS, BUILDINGS, NEIGHBOR, MOOD_LABELS } from './texts.js';
+import { DISTRICTS, W, H, idx, districtOf } from './map.js';
+import { CITIZEN_NAMES, NEWCOMER_NAMES, CHARACTERS, THOUGHTS, BUILDINGS, NEIGHBOR, MOOD_LABELS } from './texts.js';
 import { clamp, randFloat, randInt, pick, shuffle, capitalize, fillTemplate } from './util.js';
 import { moodOf } from './stats.js';
 import { taxRate, taxLevel } from './taxes.js';
-import { cemeteryMissing } from './services.js';
 
 const CHARACTER_KEYS = Object.keys(CHARACTERS);
 
+/** Named citizens: a few per district, the city's sample of voters. */
 export function createCitizens() {
   const s = CONFIG.start;
-  const characters = shuffle(CITIZEN_NAMES.map((_, i) => CHARACTER_KEYS[i % CHARACTER_KEYS.length]));
-  const citizens = CITIZEN_NAMES.map((name, i) => {
-    const home = i % 4;
-    const others = [0, 1, 2, 3].filter((d) => d !== home);
+  const people = [
+    ...CITIZEN_NAMES.map((name, i) => ({ name, female: i % 2 === 1 })),
+    ...NEWCOMER_NAMES.map((name, i) => ({ name, female: i % 2 === 1 })),
+  ];
+  const count = Math.min(people.length, DISTRICTS.length * CONFIG.citizens.perDistrict);
+  const characters = shuffle(Array.from({ length: count }, (_, i) => CHARACTER_KEYS[i % CHARACTER_KEYS.length]));
+  return people.slice(0, count).map(({ name, female }, i) => {
+    const home = DISTRICTS[i % DISTRICTS.length].id;
+    const others = DISTRICTS.map((d) => d.id).filter((d) => d !== home);
     return {
       id: i,
       name,
-      female: i % 2 === 1,
+      female,
       home,
       character: characters[i],
       happy: randFloat(s.happyMin, s.happyMax),
       envy: randFloat(s.envyMin, s.envyMax),
-      // Who they are envious of: { district: 0..3 | 'neighbor', what: building type | null }
+      // Who they are envious of: { district: id | 'neighbor', what: building type | null }
       envyTarget: { district: pick(others), what: null },
       protesting: false,
       thought: '',
       thoughtTimer: randFloat(0, CONFIG.citizens.thoughtMax),
     };
   });
-  return citizens;
-}
-
-/** A new named citizen moving into a hamlet. */
-export function createNewcomer(state, name, female, home) {
-  const others = [0, 1, 2, 3];
-  const c = {
-    id: state.citizens.length,
-    name,
-    female,
-    home,
-    character: pick(CHARACTER_KEYS),
-    // Newcomers arrive in a good mood – it's a fresh start.
-    happy: randFloat(55, 70),
-    envy: randFloat(5, 15),
-    envyTarget: { district: pick(others), what: null },
-    protesting: false,
-    thought: '',
-    thoughtTimer: randFloat(0, CONFIG.citizens.thoughtMax),
-  };
-  c.thought = pickThought(c, state);
-  return c;
 }
 
 export function clampCitizen(c) {
@@ -121,7 +104,6 @@ export function pickThought(c, state) {
   if (districtHas(state, c.home, 'clinic')) add(THOUGHTS.nearClinic, 1.5);
   if (districtHas(state, c.home, 'police')) add(THOUGHTS.nearPolice, 1.5);
   if (districtHas(state, c.home, 'shop')) add(THOUGHTS.nearShop, 2);
-  if (cemeteryMissing(state)) add(THOUGHTS.noCemetery, 1.5);
   if (c.happy < 30) add(THOUGHTS.lowHappy, 3);
   if (c.happy > 70) add(THOUGHTS.highHappy, 3);
   add(THOUGHTS.character[c.character], 2);
@@ -148,8 +130,8 @@ export function pickThought(c, state) {
 }
 
 function districtHas(state, district, type) {
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       if (state.grid[idx(x, y)].type === type && districtOf(x, y) === district) return true;
     }
   }

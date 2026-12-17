@@ -21,10 +21,28 @@ export function material(color, snowColor = null, extra = {}, seasonal = null) {
   return m;
 }
 
+/**
+ * A material coloured per vertex (terrain, building walls and roofs drawn from real geometry).
+ * `snowColor`: under snow the vertex colours switch off and the whole mesh turns this colour.
+ * `seasonal`: tints multiplied with the vertex colours per season (e.g. { autumn: '#e6d79a' }).
+ */
+export function vertexMaterial(snowColor = null, seasonal = null, extra = {}) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...extra });
+  const seasons = {};
+  for (const [k, v] of Object.entries(seasonal || {})) seasons[k] = new THREE.Color(v);
+  snowables.push({ m, vertex: true, normal: new THREE.Color('#ffffff'), snow: snowColor ? new THREE.Color(snowColor) : null, seasons });
+  return m;
+}
+
 /** Colours the landscape for a season; `snowy` (winter or the snow lever) covers it in white. */
 export function setLandscape(season, snowy) {
   for (const s of snowables) {
-    if (snowy && s.snow) s.m.color.copy(s.snow);
+    const white = snowy && s.snow;
+    if (s.vertex && s.m.vertexColors !== !white) {
+      s.m.vertexColors = !white;
+      s.m.needsUpdate = true;
+    }
+    if (white) s.m.color.copy(s.snow);
     else s.m.color.copy(s.seasons[season] || s.normal);
   }
 }
@@ -415,43 +433,66 @@ function shop(variant) {
   return g;
 }
 
-/** Vinograd: rows of vines on posts over bare soil; leaves change colour in autumn. */
-function vineyard() {
+// --- City buildings ---------------------------------------------------------------
+
+const CITY = {
+  concrete: material('#bfc3c4'),
+  deck: material('#8d9295'),
+  stripe: material('#f2f2ee'),
+  sign: material('#2f6fd0'),
+  bikeGreen: material('#3fae5a'),
+  bikeFrame: material('#2b2b2b'),
+  aptWall: material('#f0e2cf'),
+  aptRoof: material('#5b4a42', SNOW),
+  shutter: material('#5f8a6b'),
+  suitcase: material('#d8483a'),
+};
+
+/** Parkirna hiša: open concrete decks with cars peeking out and a blue P. */
+function garage(variant) {
   const g = new THREE.Group();
-  const soil = box(0.96, 0.02, 0.96, PUB.soil);
-  soil.castShadow = false;
-  g.add(soil);
-  for (let r = 0; r < 4; r++) {
-    const z = -0.33 + r * 0.22;
-    g.add(box(0.8, 0.14, 0.07, PUB.vine, 0, 0.08, z));
-    for (const x of [-0.42, 0, 0.42]) g.add(box(0.025, 0.24, 0.025, PUB.post, x, 0, z));
-    for (let k = 0; k < 4; k++) g.add(box(0.035, 0.05, 0.035, PUB.grape, -0.3 + k * 0.2, 0.06, z + 0.045));
+  for (let k = 0; k < 4; k++) {
+    g.add(box(0.84, 0.05, 0.74, CITY.deck, 0, k * 0.2, 0));
+    if (k) for (const [x, z] of [[-0.38, -0.33], [0.38, -0.33], [-0.38, 0.33], [0.38, 0.33]]) g.add(box(0.05, 0.15, 0.05, CITY.concrete, x, (k - 1) * 0.2 + 0.05, z));
   }
+  for (let k = 0; k < 3; k++) {
+    for (let i = 0; i < 3; i++) g.add(box(0.14, 0.07, 0.08, [M.chimney, M.window, CITY.stripe][(i + k + variant) % 3], -0.25 + i * 0.25, k * 0.2 + 0.05, 0.2));
+  }
+  g.add(box(0.16, 0.16, 0.02, CITY.sign, 0.3, 0.62, 0.38));
+  g.add(box(0.05, 0.09, 0.021, CITY.stripe, 0.3, 0.655, 0.381));
   return g;
 }
 
-/** Pokopališče: a low stone wall, rows of graves with red candles and two cypresses. */
-function cemetery() {
+/** Izposoja koles: a green rack with a row of bikes and a little terminal. */
+function bikes() {
   const g = new THREE.Group();
-  const ground = box(0.94, 0.015, 0.94, PUB.gravel);
-  ground.castShadow = false;
-  g.add(ground);
-  // Wall with a gap for the gate at the front.
-  g.add(box(0.94, 0.1, 0.04, PUB.stone, 0, 0, -0.45));
-  g.add(box(0.04, 0.1, 0.94, PUB.stone, -0.45, 0, 0));
-  g.add(box(0.04, 0.1, 0.94, PUB.stone, 0.45, 0, 0));
-  g.add(box(0.33, 0.1, 0.04, PUB.stone, -0.3, 0, 0.45));
-  g.add(box(0.33, 0.1, 0.04, PUB.stone, 0.3, 0, 0.45));
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
-      const x = -0.24 + col * 0.24;
-      const z = -0.28 + row * 0.24;
-      g.add(box(0.1, 0.13, 0.03, PUB.grave, x, 0, z));
-      g.add(box(0.1, 0.02, 0.12, PUB.grave, x, 0, z + 0.07));
-      g.add(box(0.025, 0.035, 0.025, PUB.candle, x + 0.03, 0.02, z + 0.1));
+  const pad = box(0.8, 0.02, 0.4, CITY.concrete, 0, 0, 0.1);
+  pad.castShadow = false;
+  g.add(pad);
+  g.add(box(0.74, 0.04, 0.04, CITY.bikeGreen, 0, 0.12, -0.02));
+  for (let i = 0; i < 5; i++) {
+    const x = -0.3 + i * 0.15;
+    g.add(box(0.025, 0.1, 0.2, CITY.bikeFrame, x, 0.04, 0.12));
+    g.add(box(0.03, 0.03, 0.06, CITY.bikeGreen, x, 0.15, 0.04));
+  }
+  g.add(box(0.1, 0.32, 0.08, CITY.bikeGreen, 0.36, 0, -0.12));
+  g.add(box(0.07, 0.06, 0.01, M.window, 0.36, 0.22, -0.075));
+  return g;
+}
+
+/** Turistični apartmaji: a renovated town house with shutters, a rooftop and suitcases at the door. */
+function touristApartments(variant) {
+  const g = new THREE.Group();
+  g.add(box(0.62, 0.62, 0.5, CITY.aptWall, 0, 0, -0.08));
+  g.add(gable(0.68, 0.18, 0.56, CITY.aptRoof, 0.62).translateZ(-0.08));
+  for (let r = 0; r < 2; r++) {
+    for (let c = 0; c < 3; c++) {
+      g.add(box(0.1, 0.12, 0.02, M.window, -0.19 + c * 0.19, 0.14 + r * 0.24, 0.175));
+      g.add(box(0.04, 0.12, 0.021, CITY.shutter, -0.25 + c * 0.19, 0.14 + r * 0.24, 0.176));
     }
   }
-  for (const x of [-0.36, 0.36]) g.add(at(cone(0.07, 0.42, PUB.cypress, 7, 0.02), x, 0.36));
+  for (let i = 0; i < 3; i++) g.add(box(0.07, 0.1, 0.05, CITY.suitcase, -0.15 + i * 0.1, 0, 0.3));
+  g.rotation.y = (variant % 4) * (Math.PI / 2);
   return g;
 }
 
@@ -527,7 +568,7 @@ function faculty() {
   return g;
 }
 
-const BUILDERS = { road, house, church, roundabout, firehouse, hall, inn, factory, flats, tower, clinic, police, shop, vineyard, cemetery, kindergarten, school, highschool, faculty };
+const BUILDERS = { road, house, church, roundabout, firehouse, hall, inn, factory, flats, tower, clinic, police, shop, garage, bikes, apartments: touristApartments, kindergarten, school, highschool, faculty };
 
 /** Returns a new Object3D for the given tile type, or null for grass. */
 /** Returns a new Object3D for the given tile type (with its upgrades), or null for grass. */
@@ -641,27 +682,21 @@ function decorate(g, type, upgrades) {
         g.add(lot);
       }
       break;
-    case 'vineyard':
-      if (has('cellar')) {
-        g.add(box(0.26, 0.18, 0.2, WALLS[0], 0.32, 0, 0.34));
-        g.add(at(gable(0.3, 0.12, 0.24, ROOFS[0], 0.18), 0.32, 0.34));
-      }
-      if (has('klopotec')) {
-        // Klopotec, the Slovenian wind rattle: a tall pole with a wooden propeller.
-        g.add(box(0.025, 0.6, 0.025, PUB.post, -0.38, 0, 0.4));
-        const blades = box(0.3, 0.025, 0.03, PUB.post, -0.38, 0.6, 0.42);
-        blades.rotation.z = 0.5;
-        blades.name = 'klopotec';
-        g.add(blades);
+    case 'garage':
+      if (has('charger')) for (const x of [-0.3, -0.18]) g.add(box(0.05, 0.14, 0.04, CITY.bikeGreen, x, 0, 0.42));
+      if (has('roofgarden')) {
+        for (let i = 0; i < 4; i++) g.add(box(0.14, 0.08, 0.14, CITY.bikeGreen, -0.3 + i * 0.2, 0.65, -0.15));
       }
       break;
-    case 'cemetery':
-      if (has('chapel')) {
-        g.add(box(0.22, 0.2, 0.18, M.churchWall, 0.3, 0, -0.3));
-        g.add(at(gable(0.26, 0.14, 0.22, M.churchRoof, 0.2), 0.3, -0.3));
-      }
-      if (has('candles')) {
-        for (let i = 0; i < 8; i++) g.add(box(0.025, 0.035, 0.025, PUB.candle, -0.35 + i * 0.1, 0.02, 0.32));
+    case 'bikes':
+      if (has('ebikes')) g.add(box(0.7, 0.02, 0.03, CITY.sign, 0, 0.2, 0.22));
+      if (has('repair')) g.add(box(0.04, 0.2, 0.04, CITY.bikeFrame, -0.38, 0, -0.15));
+      break;
+    case 'apartments':
+      if (has('quiet')) g.add(box(0.14, 0.1, 0.01, CITY.stripe, 0.22, 0.05, 0.18));
+      if (has('rooftop')) {
+        g.add(box(0.5, 0.03, 0.3, CITY.deck, 0, 0.8, -0.08));
+        for (let i = 0; i < 3; i++) g.add(cylinder(0.04, 0.04, 0.12, CITY.suitcase, 6, 0.83).translateX(-0.15 + i * 0.15).translateZ(-0.08));
       }
       break;
     case 'tower':

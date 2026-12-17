@@ -14,26 +14,29 @@ function finish(game, p) {
   delete game.state.grid[idx(p.x, p.y)].build;
 }
 
-test('the municipality starts with 80 residents in 20 households', () => {
+test('the city starts with its real residents and a few large tax households', () => {
   const { state } = newGame();
-  assert.equal(households(state), 20);
-  assert.equal(population(state), 80);
+  const pop = population(state);
+  assert.ok(pop > 250000 && pop < 320000, `about 285.000 residents, got ${pop}`);
+  assert.equal(households(state), Math.round(pop / CONFIG.population.urbanPerHousehold));
 });
 
 test('houses and flats add residents once built; demolishing removes them', () => {
   const game = newGame();
   const s = game.state;
+  const start = population(s);
+  const per = CONFIG.population.perHousehold;
   const h = findTile(s, 'grass');
   game.act('house', h.x, h.y);
-  assert.equal(population(s), 80, 'empty while under scaffolding');
+  assert.equal(population(s), start, 'empty while under scaffolding');
   finish(game, h);
-  assert.equal(population(s), 84);
+  assert.equal(population(s), start + per);
   const f = findTile(s, 'grass');
   game.act('flats', f.x, f.y);
   finish(game, f);
-  assert.equal(population(s), 84 + CONFIG.population.flatsHouseholds * CONFIG.population.perHousehold);
+  assert.equal(population(s), start + per + CONFIG.population.flatsHouseholds * per);
   game.act('demolish', h.x, h.y);
-  assert.equal(population(s), 80 + CONFIG.population.flatsHouseholds * CONFIG.population.perHousehold);
+  assert.equal(population(s), start + CONFIG.population.flatsHouseholds * per);
 });
 
 test('tax is paid per household, so a block of flats pays several times', () => {
@@ -46,30 +49,12 @@ test('tax is paid per household, so a block of flats pays several times', () => 
   assert.equal(monthlyIncome(s).taxes - before, CONFIG.population.flatsHouseholds * CONFIG.taxes.start);
 });
 
-test('a factory needs enough residents', () => {
-  const game = newGame();
-  const s = game.state;
-  s.budget = 1e6; // this test is about workers, not money
-  let g = findTile(s, 'grass');
-  const refused = game.act('factory', g.x, g.y);
-  assert.equal(refused.ok, false);
-  assert.match(refused.reason, /120/);
-  for (let i = 0; i < 2; i++) {
-    const f = findTile(s, 'grass');
-    game.act('flats', f.x, f.y);
-    finish(game, f);
-  }
-  assert.ok(population(s) >= CONFIG.population.factoryMin);
-  g = findTile(s, 'grass');
-  assert.ok(game.act('factory', g.x, g.y).ok);
-});
-
 test('support and elections are scaled to the population', async () => {
   const { supportPeople, supportCount } = await import('../src/game/stats.js');
   const { runElection } = await import('../src/game/elections.js');
   const game = newGame();
   const s = game.state;
-  assert.equal(supportPeople(s), Math.round((supportCount(s) / 25) * population(s)));
+  assert.equal(supportPeople(s), Math.round((supportCount(s) / s.citizens.length) * population(s)));
   // A popular mayor: votes add up to the whole population, and more residents mean more votes.
   for (const c of s.citizens) c.happy = 90;
   const small = runElection(s);
@@ -84,20 +69,21 @@ test('support and elections are scaled to the population', async () => {
 
 test('a populous district weighs more in the election', async () => {
   const { runElection } = await import('../src/game/elections.js');
-  const { districtOf } = await import('../src/game/map.js');
+  const { districtPopulation } = await import('../src/game/population.js');
   const game = newGame();
   const s = game.state;
-  s.budget = 1e6;
-  // District 0 loves the mayor, everyone else hates him.
-  for (const c of s.citizens) c.happy = c.home === 0 ? 100 : 0;
-  for (const c of s.citizens) c.envy = c.home === 0 ? 0 : 100;
-  assert.equal(runElection(s).won, false, 'one district of four is not enough');
-  // Pack district 0 with blocks of flats.
-  for (let i = 0; i < 8; i++) {
-    const g = findTile(s, 'grass', (x, y) => districtOf(x, y) === 0);
-    if (!g) break;
-    game.act('flats', g.x, g.y);
-    finish(game, g);
+  const pops = districtPopulation(s);
+  const total = pops.reduce((a, b) => a + b, 0);
+  const share = (ids) => ids.reduce((a, id) => a + pops[id], 0) / total;
+  // The biggest districts love the mayor, the rest hate him: votes follow residents, not districts.
+  const order = pops.map((p, id) => id).sort((a, b) => pops[b] - pops[a]);
+  const big = [];
+  while (share(big) <= 0.55) big.push(order[big.length]);
+  assert.ok(big.length < pops.length / 2, 'fewer than half of the districts');
+  for (const c of s.citizens) {
+    const fan = big.includes(c.home);
+    c.happy = fan ? 100 : 0;
+    c.envy = fan ? 0 : 100;
   }
-  assert.equal(runElection(s).won, true, 'now that district outweighs the rest');
+  assert.equal(runElection(s).won, true, 'the populous minority of districts decides');
 });

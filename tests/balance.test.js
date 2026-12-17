@@ -4,7 +4,7 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, restoreRandom } from './helpers.js';
-import { districtOf, SIZE, idx, isOwned } from '../src/game/map.js';
+import { districtOf, W, H, idx, isOwned, DISTRICTS } from '../src/game/map.js';
 import { hasRoadAccess } from '../src/game/roads.js';
 
 afterEach(restoreRandom);
@@ -23,10 +23,10 @@ function playTerm(seed, active) {
     if (!active || s.monthIndex === last) continue;
     last = s.monthIndex;
     for (const w of [...s.wishes]) if (w.cost != null && s.budget > 20000) game.payWish(w.uid);
-    const d = s.monthIndex % 4;
+    const d = DISTRICTS[s.monthIndex % DISTRICTS.length].id;
     const free = [];
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
         if (districtOf(x, y) === d && isOwned(s, x, y) && s.grid[idx(x, y)].type === 'grass' && hasRoadAccess(s, x, y)) free.push([x, y]);
       }
     }

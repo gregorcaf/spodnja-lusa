@@ -21,7 +21,6 @@
 //   'mapevent'    { phase: 'start' | 'end', ... }   a live event on the map started or finished
 //   'ribbon'      { x, y, kind }  scaffolding gone / ribbon waiting / ribbon cut / opening missed
 //   'party-after' { drunk, incident }  drunk citizens and maybe an incident after the party
-//   'hamlet'      { plotId, citizens }  a plot was bought: new district, roads and citizens
 //   'config'      –               CONFIG was edited (dev panel)
 
 import { CONFIG } from '../config.js';
@@ -49,16 +48,16 @@ import {
 import { UNREST, PARTY_BROKEN_UP } from './texts.js';
 import { giveEnvelope } from './envelopes.js';
 import { checkKpk } from './kpk.js';
-import { buyHamlet } from './hamlets.js';
 import { setTaxRate } from './taxes.js';
 import { afterParty, tickDrunk } from './partyIncidents.js';
 import { tickConstruction, cutRibbon, pendingRibbons } from './construction.js';
 import { buyUpgrade } from './upgrades.js';
+import { startProject, tickProjects, placeService } from './projects.js';
 import { shakeHands, listen } from './mayor.js';
 import { spawnMapEvent, advanceMapEvent, clickMapEvent, describeMapEvent, nextMapEventDelay } from './mapEvents.js';
 import { randFloat } from './util.js';
 import { rollKrpan, tickKrpan, meetKrpan, pourCvicek, ringBells } from './eastereggs.js';
-import { withMunicipality, cleanName } from './municipality.js';
+import { withMunicipality } from './municipality.js';
 
 export const SPEEDS = [0, 1, 2, 3];
 
@@ -92,7 +91,6 @@ export function createState() {
     // Live map events
     mapEvent: null,
     krpan: null, // easter egg: the rare visitor with his mare (eastereggs.js)
-    municipality: null, // the name the player gave the municipality (municipality.js)
     mapEventTimer: randFloat(0.3, 0.6), // the first one comes early
     modifiers: [], // lasting effects: { key, label, months, monthlyBudget?, blockLever? }
     scheduled: [], // delayed consequences
@@ -110,8 +108,6 @@ export function createState() {
     extraEnvyDrift: 0,
     recountUsed: false,
     riotMonths: 0, // riot months in a row (3 → vote of no confidence)
-    hamlets: [], // bought plots (district ids 4–11)
-    newcomerIndex: 0,
     kpkDue: false, // an investigation card is waiting to be shown
     kpkCooldownUntil: 0, // monthIndex before which no new investigation starts
     votesBought: 0, // this campaign
@@ -123,6 +119,8 @@ export function createState() {
 
     taxRate: CONFIG.taxes.start, // € per house per month, set by the mayor
     lastTaxRate: CONFIG.taxes.start,
+
+    projects: [], // the city's big projects: { id, contractor, left, phase, annexes } (projects.js)
 
     stats: { built: 0, roundabouts: 0, parties: 0, cousins: 0, wishesFulfilled: 0, burned: 0 },
   };
@@ -266,6 +264,10 @@ export class Game extends Emitter {
       if (ev.news) this.emit('news', ev.news);
     }
     for (const n of report.wishNews) this.emit('news', n);
+    // Building sites: delays, annexes, and the projects that finally open.
+    const sites = tickProjects(s);
+    for (const n of sites.news) this.emit('news', n);
+    if (sites.news.length) this.emit('projects', sites);
     if (report.events.some((e) => e.tiles.length)) this.afterTilesChanged();
     if (report.wishNews.length) this.emit('wishes', {});
     this.refreshUnrest();
@@ -282,7 +284,7 @@ export class Game extends Emitter {
     // Greedy mayors may get a visit from the anti-corruption commission.
     if (checkKpk(s)) {
       s.dilemmaTimer = Math.min(s.dilemmaTimer, 0.15);
-      this.emit('news', 'Neuradno: Komisija za preprečevanje korupcije se zanima za naše občinske razpise.');
+      this.emit('news', 'Neuradno: Komisija za preprečevanje korupcije se zanima za naše mestne razpise.');
     }
 
     const cal = checkElectionCalendar(s);
@@ -299,7 +301,7 @@ export class Game extends Emitter {
       startEarlyElection(s);
       this.emit(
         'news',
-        `Po ${s.riotMonths} mesecih neredov je občinski svet izglasoval nezaupnico županu. Razpisane so predčasne volitve!`,
+        `Po ${s.riotMonths} mesecih neredov je mestni svet izglasoval nezaupnico županu. Razpisane so predčasne volitve!`,
       );
       this.holdElection(true);
     }
@@ -364,7 +366,7 @@ export class Game extends Emitter {
     return res;
   }
 
-  // --- Expanding the municipality ---------------------------------------------
+  // --- Easter eggs ------------------------------------------------------------
 
   /** Easter egg: the mayor stops the man with the mare. */
   meetKrpan() {
@@ -386,7 +388,7 @@ export class Game extends Emitter {
     return res;
   }
 
-  /** Easter egg: the church bells, rung by clicking the church seven times. */
+  /** Easter egg: the cathedral bells, rung by clicking the Stolnica seven times. */
   ringBells() {
     const res = ringBells(this.state);
     this.emit('news', res.news);
@@ -395,21 +397,29 @@ export class Game extends Emitter {
 
   /** News can say »v {obcini}«: the municipality's name is filled in here, for every listener. */
   emit(event, payload) {
-    super.emit(event, event === 'news' ? withMunicipality(payload, this.state) : payload);
+    super.emit(event, event === 'news' ? withMunicipality(payload) : payload);
   }
 
-  /** Names the municipality (new game). */
-  setMunicipality(name) {
-    this.state.municipality = cleanName(name) || null;
-    this.emit('state');
-  }
+  // --- The city's projects -------------------------------------------------
 
-  buyHamlet(plotId) {
-    const res = buyHamlet(this.state, plotId);
+  /** Starts a big project with a contractor ('tender' or 'cousin'). */
+  startProject(id, contractor) {
+    const res = startProject(this.state, id, contractor);
     if (!res.ok) return res;
-    for (const t of res.tiles) this.emit('tile', t);
-    this.emit('hamlet', { plotId, citizens: res.citizens });
     this.emit('news', res.news);
+    this.emit('projects', { started: id });
+    this.refreshUnrest();
+    this.emit('state');
+    return res;
+  }
+
+  /** Builds a service (kindergarten, clinic …) somewhere in a district. */
+  buildService(type, district) {
+    const res = placeService(this.state, type, district);
+    if (!res.ok) return res;
+    this.emit('tile', { x: res.x, y: res.y });
+    this.emit('news', res.news);
+    this.afterTilesChanged();
     this.refreshUnrest();
     this.emit('state');
     return res;

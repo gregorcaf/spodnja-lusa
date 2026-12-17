@@ -2,7 +2,7 @@
 //  - a rare visitor: a strong man with a little mare carrying "something" across the municipality
 //    (a nod to the folk tale of Martin Krpan, the salt smuggler),
 //  - typing »cviček« on the keyboard: a round of the local wine for everyone,
-//  - ringing the church bell by clicking the church seven times in a row.
+//  - ringing the cathedral bells by clicking the Stolnica seven times in a row.
 
 import { clampCitizen } from './citizens.js';
 import { pick } from './util.js';
@@ -19,20 +19,20 @@ export const EGGS = {
 
 const KRPAN_NEWS = {
   arrive: [
-    'Čez občino gre močan možak s kobilico. Na njej tovor, za katerega pravi, da so brusni kamni. Carinik je pogledal stran.',
+    'Čez mesto gre močan možak s kobilico. Na njej tovor, za katerega pravi, da so brusni kamni. Carinik je pogledal stran.',
     'Na glavni cesti so opazili orjaka s kobilico in sumljivim tovorom. Lojze pravi, da je sol. Lojze pravi marsikaj.',
   ],
   met: 'Župan je ustavil možaka s kobilico. Ta mu je za zimsko službo pustil vrečo »brusnih kamnov«. Čudno, da se topijo na cesti.',
-  left: 'Možak s kobilico je odšel proti Vrhu. Nihče ga ni ustavil, kar je za {obcino} običajno.',
+  left: 'Možak s kobilico je odšel proti Vrhniki. Nihče ga ni ustavil, kar je za {obcino} običajno.',
 };
 
 const CVICEK_NEWS = [
-  'Nekdo je v občinski hiši odprl sod cvička. Pol ure kasneje je bila seja najbolj soglasna doslej.',
+  'Nekdo je na magistratu odprl sod cvička. Pol ure kasneje je bila seja mestnega sveta najbolj soglasna doslej.',
   'Cviček za vse! Kmetijski svetovalec pravi, da je »rahlo kiselkast, a zelo pomirjujoč«.',
 ];
 
 const BELL_NEWS = [
-  'Mežnar je zvonil poldne ob napačni uri. Pol vasi je prišlo k maši, druga polovica na kosilo.',
+  'Stolnica je zvonila poldne ob napačni uri. Pol mesta je prišlo k maši, druga polovica na kosilo.',
   'Zvonovi so zvonili brez razloga. Župnik je to razglasil za čudež, mežnar za okvaro.',
 ];
 
@@ -81,7 +81,7 @@ export function pourCvicek(state) {
   return { ok: true, news: pick(CVICEK_NEWS) };
 }
 
-/** Seven clicks on the church: the bells ring at the wrong time. */
+/** Seven clicks on the Stolnica: the bells ring at the wrong time. */
 export function ringBells() {
   return { ok: true, news: pick(BELL_NEWS) };
 }
