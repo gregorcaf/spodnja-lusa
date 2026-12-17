@@ -1,7 +1,7 @@
 // Live events on the map: a bear, a tractor, a wedding, a house fire, a journalist.
 // One at a time; the mayor can click it (react) or ignore it until it runs out.
 //
-// state.mapEvent = { uid, type, district, progress 0..1, duration (game-months), path: [{x,y}], tile: {x,y} }
+// state.mapEvent = { uid, type, district, progress 0..1, duration (game-months), path: [{x,y}], tile: {x,y}, project? }
 // Positions are in tile coordinates; the renderer animates along `path` by `progress`.
 
 import { CONFIG } from '../config.js';
@@ -9,6 +9,9 @@ import { DISTRICTS, W, H, idx, districtOf, inBounds, isWalkable, activeDistricts
 
 import { applyEffect } from './effects.js';
 import { findFirehouses } from './levers.js';
+import { projectById, projectState, projectDistrict, projectPoint } from './projects.js';
+import { EX_MAYOR } from './content/stories.js';
+import { bikesStarted, promiseBikeLanes, freeWall, tagWall } from './streetLife.js';
 import { pick, capitalize, fillTemplate, formatEuro, randFloat } from './util.js';
 
 // ---------------------------------------------------------------------------
@@ -66,10 +69,19 @@ function randomRoadWalk(state, district, minLength) {
   return null;
 }
 
-const vars = (district) => {
-  const d = DISTRICTS[district];
-  return { loc: d.loc, Loc: capitalize(d.loc), district: d.name };
+const vars = (ev) => {
+  const d = DISTRICTS[ev.district];
+  return { loc: d.loc, Loc: capitalize(d.loc), district: d.name, name: ev.project ? projectById(ev.project).name : '' };
 };
+
+/** Spawn spot for a project's event: the nearest street to the site (or to the street's district centre). */
+function projectSpot(state, opts) {
+  const p = opts?.project ? projectById(opts.project) : null;
+  const at = p && projectPoint(p, projectState(state, p.id));
+  if (!at) return null;
+  const spot = spotNear(state, Math.round(at.x), Math.round(at.y), 6);
+  return spot && { ...spot, district: projectDistrict(p) };
+}
 
 // ---------------------------------------------------------------------------
 // Event types
@@ -288,6 +300,201 @@ export const MAP_EVENTS = {
     }),
   },
 
+  // A building site's neighbours have had enough (started by Game.nextMonth, never at random).
+  siteProtest: {
+    icon: '🪧',
+    name: 'Protest na gradbišču',
+    duration: 0.5,
+    announce: 'Sosedje gradbišča »{name}« protestirajo. Hrupa, prahu in obvozov je dovolj.',
+    spawn: projectSpot,
+    action: () => `Postavi protihrupne stene (${formatEuro(2000)})`,
+    click: () => ({
+      effect: { budget: -2000, districtHappy: 4, propaganda: 1 },
+      news: 'Župan je obiskal gradbišče »{name}«. Sosedje so dobili protihrupne stene in obljubo, da bo kmalu konec.',
+    }),
+    ignoreHint: () => `Sicer: sreča v četrti −5, tveganje afere +3, gradbišče stoji ${CONFIG.projects.protestDelay} mes.`,
+    expire: (state, ev) => ({
+      effect: { districtHappy: -5, affair: 3 },
+      extra: () => {
+        const r = projectState(state, ev.project);
+        if (r?.phase === 'building') r.left += CONFIG.projects.protestDelay;
+      },
+      news: 'Protestniki so gradbišče »{name}« zaprli z verigami. Izvajalec je zaračunal tudi dneve, ko ni delal.',
+    }),
+  },
+
+  // A big site reached its last stage: the topping-out party (»likof«) with the workers.
+  topping: {
+    icon: '🍻',
+    name: 'Likof',
+    duration: 0.45,
+    announce: 'Na gradbišču »{name}« je likof! Delavci so na streho postavili smrečico in odprli zaboj piva.',
+    spawn: projectSpot,
+    action: () => 'Pridruži se delavcem',
+    click: (state, ev) => ({
+      effect: { propaganda: 2, districtHappy: 3 },
+      // Workers who drank with the mayor work a little faster.
+      extra: () => {
+        const r = projectState(state, ev.project);
+        if (r?.phase === 'building') r.left = Math.max(0.5, r.left - CONFIG.projects.toppingBoost);
+      },
+      news: 'Župan je na likofu »{name}« nazdravil z delavci. Obljubili so, da bodo končali prej. Po likofu.',
+    }),
+    ignoreHint: 'Sicer: delavci so užaljeni, sreča v četrti −1',
+    expire: () => ({
+      effect: { districtHappy: -1 },
+      news: 'Likof na gradbišču »{name}« je minil brez župana. Delavci so smrečico obesili na njegov avto.',
+    }),
+  },
+
+  // A project is finished: ribbon, cameras and a podium (started when a project opens).
+  opening: {
+    icon: '✂️',
+    name: 'Otvoritev',
+    duration: 0.45,
+    announce: '»{name}« je končan! Trak je napet, kamere so tu. Kje je župan?',
+    spawn: projectSpot,
+    action: () => 'Prereži trak',
+    click: () => ({
+      effect: { propaganda: 5, districtHappy: 4, happy: 1 },
+      news: 'Župan je prerezal trak in odprl »{name}«. Fotografija je na vseh naslovnicah.',
+    }),
+    ignoreHint: () => `Sicer: trak prereže ${EX_MAYOR}, propaganda −3`,
+    expire: () => ({
+      effect: { propaganda: -3, happy: -1 },
+      news: `Župana ni bilo na otvoritvi. Trak »{name}« je prerezal bivši župan ${EX_MAYOR} in razložil, da je bil projekt itak njegova ideja.`,
+    }),
+  },
+
+  // A critical mass of cyclists rides through the city (more of them until the bike lanes are under way).
+  cyclists: {
+    icon: '🚲',
+    name: 'Kolesarski protest',
+    duration: 0.6,
+    announce: 'Kolesarji protestirajo {loc}: »Hočemo steze, ne pločnikov!« Kolona je dolga in glasno zvoni.',
+    spawn(state, opts) {
+      if (!opts.forced && bikesStarted(state) && Math.random() < 0.7) return null; // with lanes on the way, rarely
+      const district = pick(['Trnovo', 'Center', 'Šiška', 'Bežigrad'].map((n) => DISTRICTS.find((d) => d.name === n)?.id).filter((id) => id != null));
+      const path = randomRoadWalk(state, district, 14);
+      return path ? { district, path } : null;
+    },
+    action: (state) => (bikesStarted(state) ? 'Pokaži jim gradbišče stez' : 'Obljubi kolesarske steze'),
+    click: (state) => ({
+      effect: { districtHappy: 4, happy: 1 },
+      // A promise is remembered (streetLife.js): without lanes in a few months, it comes back.
+      extra: () => promiseBikeLanes(state),
+      news: bikesStarted(state)
+        ? 'Župan je kolesarje peljal na gradbišče stez. Kolesarji so zadovoljni, bager je zvonil nazaj.'
+        : 'Župan je kolesarjem obljubil steze. Zapisali so si datum. Z alkoholnim flomastrom.',
+    }),
+    ignoreHint: 'Sicer: zastoj, sreča v četrti −3, fovšija +2',
+    expire: () => ({
+      effect: { districtHappy: -3, envy: 2 },
+      news: 'Kolesarski protest je {loc} ustavil promet za dve uri. Vozniki so trobili, kolesarji so zvonili nazaj.',
+    }),
+  },
+
+  // A concert night at Metelkova.
+  metelkova: {
+    icon: '🎸',
+    name: 'Koncert na Metelkovi',
+    duration: 0.45,
+    announce: 'Na Metelkovi je nocoj koncert. Bend se imenuje »Nezaupnica«. Mladi pričakujejo župana.',
+    spawn: (state) => spotAtLandmark(state, 'metelkova'),
+    action: () => 'Pojdi na koncert',
+    click: (state) => ({
+      effect: { districtHappy: 3, happy: 2, propaganda: 2 },
+      // Sometimes a photo of the mayor at the bar makes the front page.
+      extra: () =>
+        state.scheduled.push({
+          in: 1,
+          chance: 0.25,
+          effect: { affair: 4 },
+          news: 'Časopis je objavil fotografijo župana na Metelkovi ob dveh zjutraj. Naslov: »Mestna uprava dela pozno«.',
+          ctx: {},
+        }),
+      news: 'Župan je prišel na koncert na Metelkovo. Bend mu je posvetil pesem. Naslov pesmi je bolje ne ponavljati.',
+    }),
+    ignoreHint: 'Sicer: propaganda −1',
+    expire: () => ({
+      effect: { propaganda: -1 },
+      news: 'Na Metelkovi so župana čakali do jutra. Bend je napisal novo pesem: »Kje si, župan?«',
+    }),
+  },
+
+  // The Dragons tag a wall (more often right after a derby). An ignored tag stays on the wall.
+  graffiti: {
+    icon: '🎨',
+    name: 'Grafiti',
+    duration: 0.45,
+    announce: 'Dragonsi rišejo grafite po fasadi {loc}. Sprej je zelen, zmaj je kar posrečen.',
+    spawn(state, opts) {
+      if (!opts.forced && !(state.fansRestless > 0) && Math.random() < 0.5) return null;
+      // A legal wall or patrols at night keep most of the spray off the façades.
+      if (!opts.forced && state.modifiers.some((m) => m.key === 'legal-wall' || m.key === 'zero-tolerance') && Math.random() < 0.6) return null;
+      const wall = freeWall(state);
+      if (!wall) return null;
+      const road = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: wall.x + dx, y: wall.y + dy })).find((t) => inBounds(t.x, t.y) && isWalkable(state.grid[idx(t.x, t.y)].type));
+      return { district: wall.d, tile: road, path: [road], wall };
+    },
+    action: () => `Pokliči komunalo (${formatEuro(800)})`,
+    click: () => ({
+      effect: { budget: -800, districtHappy: 2 },
+      news: 'Komunala je Dragonse {loc} prekinila sredi zmaja. Ostal je samo rep.',
+    }),
+    ignoreHint: 'Sicer: grafit ostane na fasadi in kvari voljo v četrti',
+    expire: (state, ev) => ({
+      effect: { districtHappy: -2 },
+      extra: () => tagWall(state, ev.wall),
+      news: 'Na fasadi {loc} je nov grafit. Dragonsi so se podpisali, komunala bo prišla »po planu«.',
+    }),
+  },
+
+  // With Stožice finished, the fans sometimes paint something the city is proud of.
+  mural: {
+    icon: '🐉',
+    name: 'Zmajev mural',
+    duration: 0.45,
+    announce: 'Dragonsi so {loc} čez noč naslikali ogromnega zmaja. Lep je. Mesto ne ve, ali bi ga pohvalilo ali kaznovalo.',
+    spawn(state, opts) {
+      const stadium = (state.projects || []).some((r) => r.id === 'stozice' && r.phase === 'done');
+      if (!stadium || (!opts.forced && Math.random() < 0.6)) return null;
+      const wall = freeWall(state);
+      if (!wall) return null;
+      const road = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: wall.x + dx, y: wall.y + dy })).find((t) => inBounds(t.x, t.y) && isWalkable(state.grid[idx(t.x, t.y)].type));
+      return { district: wall.d, tile: road, path: [road] };
+    },
+    action: () => 'Razglasi ga za umetnost',
+    click: () => ({
+      effect: { propaganda: 3, happy: 2 },
+      news: 'Župan je zmaja {loc} razglasil za mestno umetnino. Dragonsi so zmedeni, turisti navdušeni.',
+    }),
+    ignoreHint: 'Sicer: nič – zmaj ostane in ga vsi fotografirajo',
+    expire: () => ({
+      effect: { districtHappy: 1 },
+      news: 'Zmaj {loc} je postal najbolj fotografirana fasada v mestu. Občina se ni odzvala, Instagram pa.',
+    }),
+  },
+
+  // A Kralji ulice seller on Prešernov trg.
+  streetPaper: {
+    icon: '📰',
+    name: 'Kralji ulice',
+    duration: 0.45,
+    announce: 'Na Prešernovem trgu prodajalec ponuja novo številko Kraljev ulice. Na naslovnici je mestni proračun.',
+    spawn: (state) => spotAtLandmark(state, 'presernov'),
+    action: () => 'Kupi časopis',
+    click: () => ({
+      effect: { budget: -2, propaganda: 1, districtHappy: 2 },
+      news: 'Župan je kupil Kralje ulice in prebral članek o mestnem proračunu. Prodajalec ga je razumel bolje.',
+    }),
+    ignoreHint: 'Sicer: fotografija v časopisu, propaganda −1',
+    expire: () => ({
+      effect: { propaganda: -1 },
+      news: 'Fotograf je ujel župana, ki je hitel mimo prodajalca Kraljev ulice. Fotografija je zdaj na naslovnici. Kraljev ulice.',
+    }),
+  },
+
   scooters: {
     icon: '🛴',
     name: 'Skiroji povsod',
@@ -361,12 +568,16 @@ export const MAP_EVENTS = {
 /** The nearest road tile to a landmark (where crowds and buses stand). */
 function spotAtLandmark(state, id) {
   const l = landmarkById(id);
-  if (!l) return null;
+  return l ? spotNear(state, l.x, l.y, 4) : null;
+}
+
+/** The nearest walkable tile within `r` tiles of (cx, cy), as an event spot. */
+function spotNear(state, cx, cy, r) {
   let best = null;
-  for (let y = l.y - 4; y <= l.y + 4; y++) {
-    for (let x = l.x - 4; x <= l.x + 4; x++) {
+  for (let y = cy - r; y <= cy + r; y++) {
+    for (let x = cx - r; x <= cx + r; x++) {
       if (!inBounds(x, y) || !isWalkable(state.grid[idx(x, y)].type)) continue;
-      const d = Math.hypot(x - l.x, y - l.y);
+      const d = Math.hypot(x - cx, y - cy);
       if (!best || d < best.d) best = { x, y, d };
     }
   }
@@ -380,12 +591,16 @@ export const MAP_EVENT_TYPES = Object.keys(MAP_EVENTS);
 // ---------------------------------------------------------------------------
 // Lifecycle
 
-/** Tries to start an event (random type that fits). Returns it or null. */
-export function spawnMapEvent(state, type = null) {
+/**
+ * Tries to start an event (random type that fits). Returns it or null.
+ * `opts.project` ties a site protest or an opening to its project.
+ */
+export function spawnMapEvent(state, type = null, opts = {}) {
   const types = type ? [type] : [...MAP_EVENT_TYPES].sort(() => Math.random() - 0.5);
   for (const t of types) {
     const def = MAP_EVENTS[t];
-    const spot = def.spawn(state);
+    // A type asked for by name skips the »not this time« dice (but not its conditions).
+    const spot = def.spawn(state, { ...opts, forced: type != null });
     if (!spot) continue;
     state.mapEvent = {
       uid: `${t}-${state.monthIndex}-${Math.floor(Math.random() * 1e6)}`,
@@ -393,6 +608,8 @@ export function spawnMapEvent(state, type = null) {
       district: spot.district,
       path: spot.path,
       tile: spot.tile || null,
+      project: opts.project || null,
+      wall: spot.wall || null, // the wall a graffiti event is about
       progress: 0,
       duration: (def.durationFor ? def.durationFor(state) : def.duration) * CONFIG.mapEvents.durationScale,
     };
@@ -406,7 +623,7 @@ function finish(state, outcome) {
   state.mapEvent = null;
   const { tiles } = applyEffect(state, outcome.effect, { district: ev.district });
   outcome.extra?.();
-  return { event: ev, news: fillTemplate(outcome.news, vars(ev.district)), tiles: [...tiles, ...(outcome.tiles || [])] };
+  return { event: ev, news: fillTemplate(outcome.news, vars(ev)), tiles: [...tiles, ...(outcome.tiles || [])] };
 }
 
 /** The mayor clicked the event. Returns { event, news, tiles } or null. */
@@ -433,7 +650,7 @@ export function describeMapEvent(state) {
   return {
     icon: def.icon,
     name: def.name,
-    announce: fillTemplate(typeof def.announce === 'function' ? def.announce(state) : def.announce, vars(ev.district)),
+    announce: fillTemplate(typeof def.announce === 'function' ? def.announce(state) : def.announce, vars(ev)),
     action: def.action(state),
     ignoreHint: typeof def.ignoreHint === 'function' ? def.ignoreHint(state) : def.ignoreHint,
     timeLeft: 1 - ev.progress,

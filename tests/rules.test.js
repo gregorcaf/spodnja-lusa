@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { newGame, restoreRandom, tileType, findTile } from './helpers.js';
 import { CONFIG } from '../src/config.js';
 import { districtOf, DISTRICTS, idx } from '../src/game/map.js';
+import { traitsOf } from '../src/game/districts.js';
 import { monthlyIncome, monthlyExpenses, countTiles } from '../src/game/stats.js';
 import { BUILD_ERRORS } from '../src/game/texts.js';
 
@@ -42,7 +43,7 @@ test('roundabouts go on roads, buildings on meadows and brownfields; the old cit
   assert.equal(s.budget, CONFIG.economy.startBudget - CONFIG.buildings.roundabout.cost - CONFIG.buildings.house.cost);
 });
 
-test('building makes the home district happy and the others envious (rivals more)', () => {
+test('building makes the home district happy and the others envious (rivals and envious districts more)', () => {
   const game = newGame();
   const s = game.state;
   const bez = DISTRICTS.find((d) => d.name === 'Bežigrad');
@@ -55,7 +56,7 @@ test('building makes the home district happy and the others envious (rivals more
     const old = before[c.id];
     if (c.home === bez.id) assert.ok(Math.abs(c.happy - Math.min(100, old.happy + b.homeHappy)) < 1e-9);
     else {
-      const factor = e.multiplier * (bez.rivals.includes(c.home) ? e.rivalMultiplier : 1);
+      const factor = e.multiplier * traitsOf(c.home).envy * (bez.rivals.includes(c.home) ? e.rivalMultiplier : 1);
       assert.ok(Math.abs(c.envy - Math.min(100, old.envy + b.envyElse * factor)) < 1e-9, `${c.name} envy`);
     }
   }

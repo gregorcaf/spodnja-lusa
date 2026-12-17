@@ -35,6 +35,23 @@ export const DEFAULT_CONFIG = {
     baseCost: 9000, // salaries and coffee for the city hall (the city's own streets included)
   },
 
+  // Every district wants one service and likes or hates some projects (content/districts.js).
+  districts: {
+    wantMet: 0.6, // monthly happiness in a district that has the service it wants
+    wantBonus: 8, // one-off happiness when the mayor finally builds it
+    likeBonus: 6, // happiness when a project the district likes (or −, hates) is finished
+    nagChance: 0.25, // chance per month that a district without its service complains in the news
+  },
+
+  // In the red: the bank charges interest and people grumble. Below `limit` for `months` months in a
+  // row, the state sends in an administrator and the council calls early elections.
+  debt: {
+    interestRate: 0.02, // per month, on the negative budget
+    grumble: -1, // monthly happiness for everyone while the budget is negative
+    limit: -50000,
+    months: 3,
+  },
+
   // Cost, monthly upkeep, monthly income and construction effects
   buildings: {
     road: { cost: 2000, upkeep: 30, homeHappy: 2, envyElse: 1, allHappy: 0 },
@@ -247,6 +264,38 @@ export const DEFAULT_CONFIG = {
   },
 
   // Live events on the map (bear, tractor, wedding, fire, journalist).
+  // Building sites on the map (projects.js, mapEvents.js).
+  projects: {
+    timeScale: 0.75, // build times are the content's months × this
+    nightSpeed: 0.5, // night shifts: extra months of work per month …
+    nightGloom: -1, // … monthly happiness in the districts around the site …
+    nightCostShare: 0.02, // … and this share of the price every month
+    rushCostShare: 0.12, // an overtime annex costs this share of the price …
+    rushMonths: 2, // … and saves this many months
+    maxRushes: 2,
+    rushAffair: 1,
+    rushAffairCousin: 4,
+    electionWindow: 6, // a project opened this many months before the election …
+    electionBonus: 1, // … gives its propaganda once more
+    toppingBoost: 0.5, // months saved when the mayor joins the topping-out party
+    protestChance: 0.15, // per month: neighbours protest at a building site …
+    protestPerFoe: 0.5, // … more often (×1.5 per district) when some districts hate the project
+    protestDelay: 1, // months the works stop when a site protest is ignored
+  },
+
+  // Cyclists, graffiti and fans (streetLife.js and the street events in mapEvents.js).
+  streetLife: {
+    promiseMonths: 6, // the bike lanes must be started this soon after the mayor promised them
+    brokenAffair: 6, // … otherwise the affair risk rises
+    brokenHappy: -2, // … and everyone grumbles
+    maxGraffiti: 16, // tagged walls at most (the oldest stay until cleaned)
+    graffitiGloom: 0.3, // monthly happiness per tagged wall in a district …
+    graffitiMaxGloom: 1.5, // … but at most this much
+    cleanCost: 800, // € per wall
+    cleanHappy: 2,
+    fansAfterDerby: 2, // months the fans tag more often after a derby
+  },
+
   mapEvents: {
     minMonths: 0.8, // game-months between events
     maxMonths: 1.4,

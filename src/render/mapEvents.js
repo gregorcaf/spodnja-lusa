@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createBear, createTractor, createWeddingGroup, createJournalist, createFigure, material, box, cone } from './models.js';
 import { tileToWorld } from './coords.js';
+import { idx, isWalkable } from '../game/map.js';
 
 const HIT_MAT = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
@@ -33,6 +34,20 @@ export class MapEventLayer {
     this.hit = null;
     this.anchor = new THREE.Vector3(); // where the marker hangs
     this.time = 0;
+    // Graffiti the city hasn't cleaned yet stay on the walls (state.graffiti).
+    this.tags = new THREE.Group();
+    this.tagsKey = '';
+    scene.add(this.tags);
+  }
+
+  /** Rebuilds the tags on the walls when the list changed. */
+  syncTags(state) {
+    const list = state.graffiti || [];
+    const key = list.map((g) => `${g.x},${g.y}`).join(';');
+    if (key === this.tagsKey) return;
+    this.tagsKey = key;
+    this.tags.clear();
+    list.forEach((g, i) => this.tags.add(tagMark(state, g, i)));
   }
 
   get hitboxes() {
@@ -79,6 +94,10 @@ export class MapEventLayer {
         // The fire itself is drawn by Effects; here only the clickable house.
         hitSize = [1, 1.2, 1];
         break;
+      case 'cyclists':
+        this.actors = Array.from({ length: 8 }, (_, i) => cyclist(i));
+        hitSize = [1.2, 0.7, 1.2];
+        break;
       default:
         this.actors = [cityProp(ev.type)];
         hitSize = [1.1, 0.9, 1.1];
@@ -92,6 +111,7 @@ export class MapEventLayer {
 
   update(dt, state) {
     this.time += dt;
+    this.syncTags(state);
     const ev = state.mapEvent;
     if (!ev) {
       if (this.uid) this.clear();
@@ -144,6 +164,21 @@ export class MapEventLayer {
       case 'fire':
         tileToWorld(ev.tile.x, ev.tile.y, pos);
         break;
+      case 'cyclists': {
+        // A critical mass: a long column, two abreast, ringing its way along the street.
+        this.actors.forEach((m, i) => {
+          const t = ev.progress - Math.floor(i / 2) * 0.03;
+          const p = along(ev.path, t);
+          const ahead = along(ev.path, Math.min(1, t + 0.02));
+          this.face(m, p, ahead);
+          const side = i % 2 ? 0.08 : -0.08;
+          const a = m.rotation.y;
+          m.position.set(p.x + Math.sin(a) * side, Math.abs(Math.sin(this.time * 10 + i)) * 0.01, p.z + Math.cos(a) * side);
+          m.visible = t >= 0;
+          if (i === 0) pos.copy(p);
+        });
+        break;
+      }
       default:
         // City events stand on their tile; crowds sway a little.
         tileToWorld(ev.tile.x, ev.tile.y, pos);
@@ -169,6 +204,9 @@ const PROP = {
   green: material('#3fae5a'),
   dirt: material('#7a6249'),
   light: material('#fff3b0', null, { emissive: '#665500' }),
+  ribbon: material('#d4241a'),
+  bike: material('#2b2b2b'),
+  paint: ['#3fae5a', '#e04b8a', '#2fa7c9', '#f2c230'].map((c) => material(c, null, { emissive: '#111' })),
 };
 const CROWD_COLORS = ['#d8483a', '#3a7fd9', '#e8c23a', '#4fae5a', '#9a6ad0', '#f08a24'];
 
@@ -183,10 +221,40 @@ function cityProp(type) {
     f.group.userData.person = true;
     g.add(f.group);
   };
-  if (type === 'tourists' || type === 'protest') {
+  if (type === 'tourists' || type === 'protest' || type === 'siteProtest') {
     for (let i = 0; i < 9; i++) person(Math.cos(i * 2.4) * (0.15 + (i % 3) * 0.12), Math.sin(i * 2.4) * (0.15 + (i % 3) * 0.12), i);
     if (type === 'protest') g.add(box(0.36, 0.14, 0.02, PROP.white, 0, 0.32, 0.25));
+    else if (type === 'siteProtest') g.add(box(0.36, 0.14, 0.02, PROP.white, 0, 0.32, 0.25), box(0.08, 0.3, 0.08, PROP.cone, 0.4, 0, -0.1), box(0.08, 0.3, 0.08, PROP.cone, -0.4, 0, -0.1));
     else g.add(box(0.02, 0.4, 0.02, PROP.dark, 0.3, 0, 0), box(0.12, 0.08, 0.02, PROP.cone, 0.3, 0.4, 0)); // the guide's flag
+  } else if (type === 'metelkova') {
+    // A crowd in front of a little stage with coloured lights.
+    for (let i = 0; i < 10; i++) person(Math.cos(i * 2.1) * (0.1 + (i % 3) * 0.1), 0.15 + Math.sin(i * 2.1) * 0.12, i);
+    g.add(box(0.6, 0.06, 0.25, PROP.dark, 0, 0, -0.25));
+    PROP.paint.slice(0, 3).forEach((m, i) => g.add(box(0.06, 0.06, 0.06, m, -0.2 + i * 0.2, 0.4, -0.3), box(0.015, 0.34, 0.015, PROP.dark, -0.2 + i * 0.2, 0.06, -0.3)));
+  } else if (type === 'graffiti' || type === 'mural') {
+    // Two sprayers in hoods (or the finished dragon) on a board by the wall.
+    g.add(box(0.6, 0.35, 0.03, PROP.white, 0, 0, -0.3));
+    if (type === 'mural') g.add(box(0.5, 0.16, 0.01, PROP.green, 0, 0.1, -0.28), box(0.12, 0.1, 0.01, PROP.green, 0.22, 0.2, -0.28));
+    else {
+      g.add(box(0.22, 0.1, 0.01, PROP.green, -0.1, 0.12, -0.28));
+      person(-0.15, -0.05, 3);
+      person(0.15, -0.05, 3);
+    }
+  } else if (type === 'streetPaper') {
+    // The seller with a stack of papers and a customer or two.
+    person(0, 0, 4);
+    g.add(box(0.12, 0.08, 0.1, PROP.white, 0.12, 0.12, 0.05));
+    person(0.3, 0.2, 1);
+  } else if (type === 'topping') {
+    // Workers in orange around a crate, a little fir tree on a pole.
+    for (let i = 0; i < 6; i++) person(Math.cos(i) * 0.25, Math.sin(i) * 0.2, 5);
+    g.add(box(0.12, 0.08, 0.1, PROP.dirt, 0, 0, 0), box(0.02, 0.5, 0.02, PROP.dark, 0.3, 0, -0.2), cone(0.08, 0.2, PROP.green, 6, 0.5).translateX(0.3).translateZ(-0.2));
+  } else if (type === 'opening') {
+    // Two posts with a red ribbon, a small crowd and the camera.
+    for (const x of [-0.35, 0.35]) g.add(box(0.03, 0.28, 0.03, PROP.dark, x, 0, 0));
+    g.add(box(0.7, 0.04, 0.01, PROP.ribbon, 0, 0.22, 0));
+    for (let i = 0; i < 6; i++) person(-0.3 + i * 0.12, 0.28 + (i % 2) * 0.1, i);
+    g.add(box(0.1, 0.08, 0.14, PROP.dark, 0.45, 0.25, -0.3), box(0.02, 0.25, 0.02, PROP.dark, 0.45, 0, -0.3));
   } else if (type === 'scooters') {
     for (let i = 0; i < 7; i++) {
       const s = box(0.22, 0.03, 0.06, i % 2 ? PROP.green : PROP.dark, -0.3 + (i % 4) * 0.18, 0.02, -0.15 + Math.floor(i / 4) * 0.25);
@@ -205,3 +273,29 @@ function cityProp(type) {
   }
   return g;
 }
+
+/** One cyclist: a figure on a dark bike frame. */
+function cyclist(i) {
+  const g = new THREE.Group();
+  const f = createFigure();
+  f.bodyMat.color.set(CROWD_COLORS[i % CROWD_COLORS.length]);
+  f.hit.visible = false;
+  f.group.position.y = 0.06;
+  f.group.scale.setScalar(0.85);
+  g.add(f.group, box(0.2, 0.06, 0.02, PROP.bike, 0, 0, 0));
+  return g;
+}
+
+/** A tag on a city wall: a coloured patch on the side that faces the street. */
+function tagMark(state, g, i) {
+  const road = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => isWalkable(state.grid[idx(g.x + dx, g.y + dy)]?.type));
+  const [dx, dy] = road || [0, 1];
+  const pos = tileToWorld(g.x + dx * 0.42, g.y + dy * 0.42);
+  const m = box(0.34, 0.16, 0.02, PROP.paint[i % PROP.paint.length], 0, 0.05, 0);
+  m.position.x += pos.x;
+  m.position.z += pos.z;
+  m.position.y += pos.y;
+  m.rotation.y = dx ? Math.PI / 2 : 0;
+  return m;
+}
+

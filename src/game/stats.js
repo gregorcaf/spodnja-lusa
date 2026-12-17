@@ -8,6 +8,7 @@ import { upgradeMonthly } from './upgrades.js';
 import { households, population } from './population.js';
 import { projectsMonthly } from './projects.js';
 import { educationIncome } from './education.js';
+import { debtInterest } from './debt.js';
 
 /** Mood score used for both the figure colour and mayor support. */
 export function moodScore(c, state) {
@@ -105,8 +106,9 @@ export function monthlyExpenses(state) {
   return {
     base: CONFIG.economy.baseCost,
     upkeep,
+    interest: debtInterest(state),
     get total() {
-      return this.base + this.upkeep;
+      return this.base + this.upkeep + this.interest;
     },
   };
 }

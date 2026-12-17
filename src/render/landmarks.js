@@ -49,6 +49,8 @@ const L = {
   water: new THREE.MeshLambertMaterial({ color: '#4f93c4', transparent: true, opacity: 0.88, flatShading: true }),
   orange: material('#e8a33a'),
   cdWall: material('#9aa0a6'),
+  metWall: material('#6f6a66', '#e8edf0'),
+  metPaint: [material('#e04b8a'), material('#2fa7c9'), material('#f2c230'), material('#6cc04a'), material('#9a5ad6')],
 };
 
 const at = (o, x, z, y = 0) => {
@@ -319,9 +321,42 @@ function krizanke() {
  * How much each model is scaled at the real place (models are built roughly 1–2 units wide;
  * one unit is one 60 m tile).
  */
-export const LANDMARK_SCALE = { grad: 0.95, tromostovje: 0.6, presernov: 1, zmajski: 0.6, stolnica: 1.1, trznica: 1.6, tivoli: 1 };
+export const LANDMARK_SCALE = { grad: 0.95, tromostovje: 0.6, presernov: 1, zmajski: 0.6, stolnica: 1.1, trznica: 1.6, tivoli: 1, metelkova: 1 };
 
-const BUILDERS = { grad, tromostovje, presernov, zmajski, neboticnik, nuk, stolnica, trznica, parlament, tivoli, stozice, postaja, fuzine, rog, kolizej, smartinska, zale, cankarjev, krizanke };
+/** A small ball (rooftop sculptures). */
+function sphere(r, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  return m;
+}
+
+/** Metelkova: old barracks in a courtyard, every wall painted, odd sculptures on the roofs. */
+function metelkova() {
+  const g = new THREE.Group();
+  const yard = box(1.7, 0.012, 1.3, L.parking);
+  yard.castShadow = false;
+  g.add(yard);
+  const blocks = [[1.4, 0.34, 0.3, 0, -0.45], [0.3, 0.3, 0.8, -0.6, 0.15], [0.5, 0.26, 0.3, 0.35, 0.45]];
+  blocks.forEach(([w, h, d, x, z], i) => {
+    g.add(box(w, h, d, L.metWall, x, 0, z));
+    // Murals: a few coloured patches on every façade.
+    for (let k = 0; k < 4; k++) {
+      const paint = L.metPaint[(i * 4 + k) % L.metPaint.length];
+      const pw = w > d ? w / 5 : 0.012;
+      const pd = w > d ? 0.012 : d / 5;
+      const px = w > d ? x - w / 2 + (k + 0.6) * (w / 4.4) : x + w / 2 + 0.005;
+      const pz = w > d ? z + d / 2 + 0.005 : z - d / 2 + (k + 0.6) * (d / 4.4);
+      g.add(box(pw, h * (0.4 + (k % 3) * 0.15), pd, paint, px, 0.02, pz));
+    }
+  });
+  // Rooftop sculptures and a tall totem in the yard.
+  g.add(sphere(0.06, L.metPaint[2], -0.4, 0.4, -0.45), cone(0.05, 0.16, L.metPaint[0], 5, 0.34).translateX(0.3).translateZ(-0.45));
+  g.add(cylinder(0.03, 0.04, 0.5, L.metPaint[4], 6, 0).translateX(0.1).translateZ(0.05), sphere(0.07, L.metPaint[1], 0.1, 0.52, 0.05));
+  return g;
+}
+
+const BUILDERS = { metelkova, grad, tromostovje, presernov, zmajski, neboticnik, nuk, stolnica, trznica, parlament, tivoli, stozice, postaja, fuzine, rog, kolizej, smartinska, zale, cankarjev, krizanke };
 
 /** The model of a landmark, or null for an unknown id. */
 export function createLandmark(id) {

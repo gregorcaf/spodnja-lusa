@@ -6,6 +6,7 @@ import { applyEffect, describeEffect } from './effects.js';
 import { pick, capitalize, fillTemplate } from './util.js';
 import { municipalityForms } from './municipality.js';
 import { seasonOf } from './seasons.js';
+import { projectById } from './projects.js';
 
 /** Districts that contain at least one tile of `type`. */
 function districtsWith(state, type) {
@@ -18,12 +19,15 @@ function districtsWith(state, type) {
 
 /** Builds a concrete card instance (district, citizen) or null if the card doesn't fit right now. */
 function instantiate(card, state) {
+  if (card.chain) return null; // a story step comes only when an earlier choice queued it
+  if (card.once && state.onceDone?.includes(card.id)) return null;
   if (card.when && !card.when(state)) return null;
   if (card.season && seasonOf(state.month) !== card.season) return null;
   if (card.yearly != null) return null; // yearly events are drawn separately, see drawDilemma
   if (card.special) return null; // special cards (KPK) only when the game says so
   let district = null;
-  if (card.district === 'random') district = pick(activeDistricts(state)).id;
+  if (card.districtName) district = DISTRICTS.find((d) => d.name === card.districtName)?.id ?? null;
+  else if (card.district === 'random') district = pick(activeDistricts(state)).id;
   else if (card.district) {
     const options = districtsWith(state, card.district);
     if (!options.length) return null;
@@ -40,6 +44,11 @@ function instantiate(card, state) {
   return { id: card.id, ctx: { district, citizenId } };
 }
 
+/** The next story step whose time has come, or null. */
+export function dueStoryStep(state) {
+  return (state.storyQueue || []).find((q) => q.at <= state.monthIndex) || null;
+}
+
 /** A yearly event due this month that hasn't been shown this year, or null. */
 export function dueYearlyEvent(state) {
   const card = DILEMMAS.find((c) => c.yearly === state.month && state.yearlyDone[c.id] !== state.year);
@@ -52,6 +61,12 @@ export function drawDilemma(state) {
   if (state.kpkDue) {
     state.kpkDue = false;
     return { id: 'kpk', ctx: { district: null, citizenId: null } };
+  }
+  // A story goes on where the mayor's last choice left it.
+  const step = dueStoryStep(state);
+  if (step) {
+    state.storyQueue = state.storyQueue.filter((q) => q !== step);
+    return { id: step.id, ctx: step.ctx };
   }
   const yearly = dueYearlyEvent(state);
   if (yearly) {
@@ -71,7 +86,10 @@ export function drawDilemma(state) {
     state.usedDilemmas = [];
     inst = tryDraw();
   }
-  if (inst) state.usedDilemmas.push(inst.id);
+  if (inst) {
+    state.usedDilemmas.push(inst.id);
+    if (cardById(inst.id).once) state.onceDone = [...(state.onceDone || []), inst.id];
+  }
   return inst;
 }
 
@@ -99,6 +117,7 @@ function fill(text, ctx, state) {
       district: d ? d.name : '',
       name: c ? c.name : '',
       first: c ? c.name.split(' ')[0] : '',
+      project: ctx.project ? projectById(ctx.project)?.name : 'mestni projekt',
       ...municipalityForms(state), // {obcina}, {v obcini} … with the municipality's name
     },
     c ? c.female : false,
@@ -124,6 +143,10 @@ export function resolveDilemma(state, inst, optionIndex) {
   const card = cardById(inst.id);
   const option = card.options[optionIndex];
   const { tiles } = applyEffect(state, option.effect, inst.ctx);
+  // Story chains: the next step comes a few months later, with the same district and citizen.
+  if (option.next) {
+    state.storyQueue = [...(state.storyQueue || []), { id: option.next.id, at: state.monthIndex + option.next.in, ctx: inst.ctx }];
+  }
   for (const l of option.later || []) {
     state.scheduled.push({
       in: l.in,

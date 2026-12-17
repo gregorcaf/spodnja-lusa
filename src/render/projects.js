@@ -1,11 +1,13 @@
 // The city's projects on the map: a fenced building site with cranes while they're built,
 // and the finished building fitted to its real plot; street projects as overlays on the real
-// streets (a pedestrian zone, tram tracks, green bike lanes).
+// streets (a pedestrian zone, tram tracks, green bike lanes). Plots nobody has started yet are taped
+// off in yellow, and while the projects panel is open the planned streets are drawn too.
 
 import * as THREE from 'three';
 import { siteById } from '../game/map.js';
-import { projectById } from '../game/projects.js';
-import { material, box, cylinder, tree } from './models.js';
+import { projectById, projectProgress } from '../game/projects.js';
+import { PROJECTS } from '../game/content/projects.js';
+import { material, box, cylinder, cone, tree } from './models.js';
 import { ribbon, meshFrom } from './geoLayer.js';
 import { tileToWorld } from './coords.js';
 import { mergeByMaterial } from './merge.js';
@@ -27,14 +29,58 @@ const P = {
   pedestrian: material('#e3d6b8', SNOW),
   tram: material('#8d3b34'),
   bikes: material('#4aa860', SNOW),
+  pit: material('#6e5a40'),
+  concrete: material('#b9b7b0', SNOW),
+  water: material('#5aa7d6'),
+  plan: new THREE.MeshLambertMaterial({ color: '#f5c518', transparent: true, opacity: 0.35, depthWrite: false }),
+  planLine: new THREE.MeshLambertMaterial({ color: '#f5c518', transparent: true, opacity: 0.85, depthWrite: false }),
+  tape: material('#f5c518'),
+  lamp: material('#fff1a8', null, { emissive: '#8a7a20' }),
+  post: material('#3a3a3a'),
 };
 
-/** A fenced plot with heaps of earth and a couple of cranes. */
-function buildingSite(w, h) {
+/** A plot waiting for its project: a yellow pad, tape around it and a post at every corner. */
+function plannedPlot(w, h) {
+  const g = new THREE.Group();
+  const pad = box(w, 0.02, h, P.plan, 0, 0.01, 0);
+  pad.castShadow = false;
+  g.add(pad);
+  for (const s of [-1, 1]) {
+    g.add(box(w, 0.03, 0.03, P.tape, 0, 0.12, (s * h) / 2));
+    g.add(box(0.03, 0.03, h, P.tape, (s * w) / 2, 0.12, 0));
+    for (const t of [-1, 1]) g.add(box(0.05, 0.18, 0.05, P.post, (s * w) / 2, 0, (t * h) / 2));
+  }
+  return g;
+}
+
+/**
+ * A fenced plot with cranes that grows with the work: a pit with heaps of earth (stage 0), a concrete
+ * frame rising floor by floor (1), then walls and a roof slab with the topping-out fir (2).
+ */
+function buildingSite(w, h, stage = 0, progress = 0) {
   const g = new THREE.Group();
   const pad = box(w, 0.02, h, P.dirt);
   pad.castShadow = false;
   g.add(pad);
+  if (stage === 0) {
+    const pit = box(w * 0.6, 0.012, h * 0.55, P.pit, 0, 0.015, 0);
+    pit.castShadow = false;
+    g.add(pit, box(0.2, 0.08, 0.15, P.grey, w * 0.32, 0, -h * 0.3), box(0.25, 0.12, 0.2, P.dirt, -w * 0.35, 0, h * 0.3));
+  } else {
+    // The frame grows with the progress; in the last stage it gets walls and a roof.
+    const height = 0.2 + progress * 0.7;
+    const fw = w * 0.6;
+    const fd = h * 0.5;
+    for (let i = 0; i <= 3; i++) {
+      for (const z of [-fd / 2, fd / 2]) g.add(box(0.04, height, 0.04, P.concrete, -fw / 2 + (i * fw) / 3, 0, z));
+    }
+    const floors = Math.max(1, Math.floor(height / 0.22));
+    for (let f = 1; f <= floors; f++) g.add(box(fw, 0.025, fd, P.concrete, 0, f * (height / floors) - 0.02, 0));
+    if (stage === 2) {
+      g.add(box(fw * 0.98, height * 0.7, fd * 0.98, P.walls[1], 0, 0, 0));
+      g.add(box(0.02, 0.2, 0.02, P.post, fw / 2 - 0.05, height, 0), cone(0.07, 0.18, P.green, 6, height + 0.12).translateX(fw / 2 - 0.05));
+    }
+  }
   for (const s of [-1, 1]) {
     g.add(box(w, 0.08, 0.02, P.fence, 0, 0, (s * h) / 2));
     g.add(box(0.02, 0.08, h, P.fence, (s * w) / 2, 0, 0));
@@ -96,24 +142,85 @@ function finished(visual, w, h) {
   return g;
 }
 
+/** A small project on one tile: a fenced corner while it's built, then the thing itself. */
+function smallProject(visual, done) {
+  const g = new THREE.Group();
+  if (!done) {
+    const pad = box(0.8, 0.015, 0.8, P.dirt);
+    pad.castShadow = false;
+    g.add(pad);
+    for (let i = 0; i < 4; i++) g.add(cone(0.035, 0.12, P.works, 8, 0).translateX(i % 2 ? 0.35 : -0.35).translateZ(i < 2 ? 0.35 : -0.35));
+    return g;
+  }
+  switch (visual) {
+    case 'fountain':
+      g.add(cylinder(0.35, 0.38, 0.08, P.white, 16), cylinder(0.3, 0.3, 0.02, P.water, 16, 0.07), cylinder(0.05, 0.06, 0.3, P.white, 8), cylinder(0.12, 0.12, 0.03, P.water, 12, 0.3));
+      break;
+    case 'playground':
+      g.add(box(0.8, 0.015, 0.8, P.green));
+      g.add(box(0.06, 0.3, 0.06, P.red, -0.2, 0, -0.2), box(0.4, 0.03, 0.1, P.works, 0, 0.15, -0.2)); // slide
+      for (const x of [0.15, 0.35]) g.add(box(0.03, 0.3, 0.03, P.grey, x, 0, 0.2));
+      g.add(box(0.24, 0.03, 0.03, P.grey, 0.25, 0.3, 0.2), box(0.25, 0.015, 0.2, P.dirt, -0.2, 0, 0.2)); // swings, sandpit
+      break;
+    case 'lights':
+      for (let i = 0; i < 4; i++) g.add(box(0.025, 0.35, 0.025, P.post, -0.35 + i * 0.23, 0, 0), box(0.06, 0.05, 0.06, P.lamp, -0.35 + i * 0.23, 0.35, 0));
+      break;
+    case 'bikeshare':
+      g.add(box(0.7, 0.02, 0.25, P.grey));
+      for (let i = 0; i < 5; i++) g.add(box(0.06, 0.1, 0.2, P.bikes, -0.28 + i * 0.14, 0.02, 0));
+      g.add(box(0.12, 0.3, 0.06, P.bikes, 0.42, 0, 0));
+      break;
+    case 'toilet':
+      g.add(box(0.3, 0.3, 0.3, P.bikes), box(0.34, 0.03, 0.34, P.grey, 0, 0.3, 0));
+      break;
+    default:
+      // Benches under trees with a drinking fountain.
+      for (const x of [-0.25, 0.25]) g.add(box(0.25, 0.06, 0.08, P.brick, x, 0.03, 0.2), tree(0.6, x > 0 ? 1 : 2).translateX(x).translateZ(-0.2));
+      g.add(cylinder(0.04, 0.05, 0.18, P.grey, 8).translateZ(0.1));
+  }
+  return g;
+}
+
 const STREET_LOOK = {
   pedestrian: [[14, 0.045, 'pedestrian']],
   tram: [[4, 0.046, 'tram']],
   bikes: [[3, 0.046, 'bikes']],
 };
 
-/** Everything the city's projects put on the map right now. */
-export function buildProjectLayer(state, geo) {
+/**
+ * Everything the city's projects put on the map right now.
+ * `plans`: also draw the routes of street projects nobody has started (while the panel is open).
+ */
+export function buildProjectLayer(state, geo, { plans = false } = {}) {
   const g = new THREE.Group();
   const overlays = {};
+  const started = new Set((state.projects || []).map((r) => r.id));
+  for (const p of PROJECTS) {
+    if (started.has(p.id)) continue;
+    if (p.kind === 'site') {
+      const s = siteById(p.site);
+      if (!s) continue;
+      const obj = plannedPlot(s.w, s.h);
+      obj.position.copy(tileToWorld(s.cx - 0.5, s.cy - 0.5));
+      g.add(obj);
+    } else if (plans && geo?.streets?.[p.street]) {
+      overlays.planLine ??= [];
+      for (const pts of geo.streets[p.street]) ribbon(pts, 6 / 60, 0.048, overlays.planLine);
+    }
+  }
   for (const r of state.projects || []) {
     const p = projectById(r.id);
     if (!p) continue;
     if (p.kind === 'site') {
       const s = siteById(p.site);
       if (!s) continue;
-      const obj = r.phase === 'done' ? finished(p.visual, s.w, s.h) : buildingSite(s.w, s.h);
+      const obj = r.phase === 'done' ? finished(p.visual, s.w, s.h) : buildingSite(s.w, s.h, r.stage || 0, projectProgress(r));
       obj.position.copy(tileToWorld(s.cx - 0.5, s.cy - 0.5));
+      g.add(obj);
+    } else if (p.kind === 'small') {
+      if (!r.tile) continue;
+      const obj = smallProject(p.visual, r.phase === 'done');
+      obj.position.copy(tileToWorld(r.tile.x, r.tile.y));
       g.add(obj);
     } else if (geo?.streets?.[p.street]) {
       const looks = r.phase === 'done' ? STREET_LOOK[p.overlay] : [[11, 0.047, 'works']];

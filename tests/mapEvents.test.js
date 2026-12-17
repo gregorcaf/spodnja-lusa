@@ -19,9 +19,14 @@ test('every event can start, be clicked and be ignored, with readable news', () 
       const game = newGame();
       game.state.mapEventTimer = 1e9;
       game.state.secret = 10000;
+      // The dragon mural needs a finished stadium.
+      if (type === 'mural') game.state.projects = [{ id: 'stozice', contractor: 'tender', left: 0, phase: 'done', annexes: 0 }];
       const news = [];
       game.on('news', (n) => news.push(n));
-      assert.ok(game.startMapEvent(type), `${type} starts`);
+      // Site protests and openings belong to a project.
+      const opts = ['siteProtest', 'opening', 'topping'].includes(type) ? { project: 'stozice' } : {};
+      if (opts.project) game.startProject('stozice');
+      assert.ok(game.startMapEvent(type, opts), `${type} starts`);
       if (click) assert.ok(game.clickMapEvent());
       else runOut(game);
       assert.equal(news.length >= 1, true);

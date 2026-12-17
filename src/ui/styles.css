@@ -1183,6 +1183,10 @@ button {
   background: #d9822b;
 }
 
+.unrest-badge.debt {
+  background: #8e44ad;
+}
+
 .unrest-badge.riot {
   background: #d4241a;
   animation: blink 0.8s steps(2) infinite;
@@ -2383,4 +2387,126 @@ button {
 }
 .toast.clickable:hover {
   filter: brightness(1.08);
+}
+
+/* District character in the panels */
+.pj-motto {
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.pj-service.wanted {
+  outline: 2px solid #f1c40f;
+}
+
+.pj-fans {
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.pj-clean {
+  margin-top: 10px;
+  width: 100%;
+}
+
+/* Project pins on the map: yellow = waiting for the mayor, orange = building site */
+.project-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -14px 0 0 -14px;
+  padding: 3px 6px;
+  border: 2px solid #3a3a3a;
+  border-radius: 14px;
+  background: #f5c518;
+  color: #222;
+  font: 600 12px/1 inherit;
+  cursor: pointer;
+  pointer-events: auto; /* the label layer itself lets clicks through */
+  box-shadow: 0 2px 5px #0005;
+  white-space: nowrap;
+}
+
+.project-pin.building {
+  background: #f08a24;
+}
+
+.project-pin .pp-icon {
+  font-size: 15px;
+}
+
+/* The name and months show on hover only, so pins don't cover the city. */
+.project-pin .pp-name,
+.project-pin .pp-left {
+  display: none;
+}
+
+.project-pin:hover .pp-name,
+.project-pin.building .pp-left {
+  display: inline;
+}
+
+.project-pin:hover {
+  z-index: 5;
+}
+
+.pj-card.focus {
+  outline: 3px solid #f5c518;
+}
+
+.pj-locate {
+  padding: 4px 8px;
+}
+
+.project-pin .pp-bar {
+  display: none;
+  width: 34px;
+  height: 5px;
+  border-radius: 3px;
+  background: #0003;
+  overflow: hidden;
+}
+
+.project-pin.building .pp-bar {
+  display: inline-block;
+}
+
+.project-pin .pp-bar i {
+  display: block;
+  height: 100%;
+  background: #2e7d32;
+}
+
+.pj-section {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.pj-progress {
+  height: 6px;
+  margin: 6px 0;
+  border-radius: 3px;
+  background: #0001;
+  overflow: hidden;
+}
+
+.pj-progress i {
+  display: block;
+  height: 100%;
+  background: #f08a24;
+}
+
+.pj-hint {
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.pj-actions button.active {
+  outline: 2px solid #f5c518;
 }

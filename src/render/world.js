@@ -151,8 +151,15 @@ export class World {
       this.root.remove(this.projectLayer);
       this.projectLayer.traverse((o) => o.isMesh && o.geometry.dispose());
     }
-    this.projectLayer = buildProjectLayer(this.state, this.geoData);
+    this.projectLayer = buildProjectLayer(this.state, this.geoData, { plans: this.showPlans });
     this.root.add(this.projectLayer);
+  }
+
+  /** Shows or hides the planned street routes (while the projects panel is open). */
+  setPlans(on) {
+    if (this.showPlans === !!on) return;
+    this.showPlans = !!on;
+    this.syncProjects();
   }
 
   /** Meshes for the terrain (picking raycasts against them). */

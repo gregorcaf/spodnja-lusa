@@ -11,10 +11,11 @@ import { dateLabel } from '../game/month.js';
 import { averages, supportPeople, supportShare, monthlyBalance } from '../game/stats.js';
 import { formatEuro, formatK } from '../game/util.js';
 import { monthsToElection, opponentLabel } from '../game/elections.js';
+import { debtMonths } from '../game/debt.js';
 import { attachHelp } from './tooltip.js';
 import { statHelp } from './help.js';
 
-const SPEED_LABELS = { 0: '⏸', 1: '1×', 2: '2×', 3: '3×' };
+const SPEED_LABELS = { 0: '⏸', 1: '1×', 2: '2×', 3: '3×', 8: '⏩' };
 
 export function createTopbar(el, game) {
   el.innerHTML = `
@@ -24,7 +25,7 @@ export function createTopbar(el, game) {
       <div class="month-progress"><div data-k="progress"></div></div>
     </div>
     <div class="speed-group" role="group" aria-label="Hitrost časa">
-      ${SPEEDS.map((s) => `<button data-speed="${s}" title="${s ? `Hitrost ${s}×` : 'Pavza (preslednica)'}">${SPEED_LABELS[s]}</button>`).join('')}
+      ${SPEEDS.map((s) => `<button data-speed="${s}" title="${s === 8 ? 'Hitro do naslednjega dogodka' : s ? `Hitrost ${s}×` : 'Pavza (preslednica)'}">${SPEED_LABELS[s]}</button>`).join('')}
     </div>
     ${stat('💰', 'Proračun', 'budget')}
     ${stat('🤫', 'Skrivni račun', 'secret', 'secret')}
@@ -72,7 +73,9 @@ export function createTopbar(el, game) {
     }
     const season = SEASONS[seasonOf(s.month)];
     q('date').textContent = `${season.icon} ${capitalizeFirst(dateLabel(s))}`;
-    q('budget').innerHTML = `<span class="${s.budget < 0 ? 'neg' : ''}">${formatEuro(s.budget)}</span><span class="sub ${balance >= 0 ? 'pos' : 'neg'}">(${formatEuro(balance, { sign: true })}/mes)</span>`;
+    // Deep in debt: count the months towards forced administration.
+    const debt = debtMonths(s) > 0 ? `<span class="unrest-badge debt">DOLG · ${debtMonths(s)}/${CONFIG.debt.months}</span>` : '';
+    q('budget').innerHTML = `<span class="${s.budget < 0 ? 'neg' : ''}">${formatEuro(s.budget)}</span>${debt}<span class="sub ${balance >= 0 ? 'pos' : 'neg'}">(${formatEuro(balance, { sign: true })}/mes)</span>`;
     q('secret').textContent = formatEuro(s.secret);
     // A full secret account catches the anti-corruption commission's eye.
     q('secret').classList.toggle('warn', s.secret >= CONFIG.kpk.secretAtLeast);

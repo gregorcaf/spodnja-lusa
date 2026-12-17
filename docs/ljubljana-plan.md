@@ -58,11 +58,48 @@ reworked to look like a real-geometry model (in the spirit of tinyljubljana.si):
 6. **Levers:** the holiday is »Praznik mesta« on Prešernov trg, the meeting is »Zbor četrtne skupnosti«,
    the contest and »Glejte …« point at Maribor.
 
+### Done after the cut-over (`feature/city-stories`)
+
+- **Phase 7, story chains:** a choice can queue the next card (`next: { id, in }`); openers are `once`,
+  later steps `chain` (`content/stories.js`). Four chains: the fictional long-time mayor **Ferdo
+  Betonik** (name in one constant, change it there), the »free« hall by Večni Beton d.o.o., the
+  »temporary« ticket container, and the Maribor rivalry.
+- **City dilemmas** (`content/cityDilemmas.js`): tourist flats, a garage under a square, music by the
+  river, a cultural society, a startup in Moste, the dragon rebrand, a student dorm, swimming in the
+  Ljubljanica, the marathon (every October), the cousin's annex, a kiosk on Tromostovje, smart lights.
+  Cards can name their district (`districtName`). The village cards stay in the pool.
+- **Debt** (`debt.js`, `CONFIG.debt`): 2 % monthly interest on a negative budget (a line in the
+  expenses), −1 happiness a month while in the red, and after 3 months below −50.000 € the state's
+  forced administration calls early elections (»DOLG · n/3« badge next to the budget).
+- **Districts with a character** (`content/districts.js`, `districts.js`): each wants one service
+  (+0,6/month once it has it, +8 when it finally gets it, otherwise it complains in the news), likes
+  and hates some projects (±6 when finished, shown as 👍/👎 in the projects panel), and has its own
+  tax sensitivity and envy rate.
+
+- **Building sites that matter:** street projects disturb every district along the street (`affects`);
+  a building site may get a protest on the map (likelier when districts hate the project; ignored, the
+  works stop a month); every finished project gets a ribbon-cutting event, and if the mayor misses it,
+  Betonik cuts the ribbon (`CONFIG.projects`, `siteProtest` and `opening` in `mapEvents.js`).
+
+- **Street life** (`streetLife.js`, `CONFIG.streetLife`): cyclists' protests (a column riding a street;
+  a promise of bike lanes comes back after 6 months if they aren't started), Metelkova (a hand-made
+  landmark, concert nights, a noise card, a chain where Večni Beton wants the plot), the Dragons'
+  graffiti (an ignored tag stays on the wall and spoils the district until cleaned in »V četrti«; more
+  after a derby; a legal wall or zero tolerance), a dragon mural once Stožice is done, and Kralji
+  ulice (a seller on Prešernov trg, a winter shelter card, an interview chain). The user chose: the fans
+  are just »Dragonsi«, Kralji ulice keep their real name and appear only in a good light.
+- **Projects easier to find:** yellow taped-off plots, clickable pins (opens the panel at that card),
+  a 📍 button that flies the camera there, and planned street routes while the panel is open.
+- **Shorter waits:** build times × 0.75; big sites have three stages (dig, frame, topping-out) and grow
+  visibly; stage 2 brings a problem card (Roman wall, wartime bomb, overtime, groundwater), stage 3 a
+  topping-out party; night shifts and an overtime annex hurry a site; an opening within 6 months of the
+  election counts twice; six small projects (1–2 months) between the big ones; ⏩ runs until the next
+  card or event.
+
 ### Still open
 
-- Phase 7 (story chains with the fictional long-time mayor) and phase 8 (polish).
-- More city buildings from §5 (tram stop, park-and-ride, social housing) and city map events
-  (tourists on Tromostovje, a demonstration, a pothole on Slovenska).
+- Phase 8 (polish), an election campaign with promises.
+- More city buildings from §5 (tram stop, park-and-ride).
 - A play-through in a real browser on a laptop GPU (checked so far only in headless Chrome).
 - Figures and the mayor's buildings are oversized next to the real buildings (deliberate game tokens for now).
 - The stray `ljubljana.md` in the repo root (a copy of a memory note) can be deleted.

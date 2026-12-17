@@ -1,4 +1,4 @@
-// Isometric orthographic camera: wheel zoom, drag to pan (left or right button), animated 90° rotation.
+// Isometric orthographic camera: wheel zoom toward the cursor, drag to pan (left or right button), animated 90° rotation.
 
 import * as THREE from 'three';
 import { mapHalfSize } from './coords.js';
@@ -55,11 +55,41 @@ export class CameraController {
     this.goalAzimuth += (dir * Math.PI) / 2;
   }
 
+  /** Ground distance of one screen pixel at the current zoom. */
+  worldPerPixel() {
+    return (this.camera.top - this.camera.bottom) / this.camera.zoom / this.dom.clientHeight;
+  }
+
+  /** Ground directions of the screen's x axis and of »up« on the screen. */
+  screenAxes() {
+    return {
+      right: new THREE.Vector3(Math.cos(this.azimuth), 0, -Math.sin(this.azimuth)),
+      forward: new THREE.Vector3(-Math.sin(this.azimuth), 0, -Math.cos(this.azimuth)),
+    };
+  }
+
+  /** Zooms toward the point under the cursor: that spot of the map stays where the mouse is. */
   onWheel(e) {
     e.preventDefault();
+    const before = this.worldPerPixel();
     const z = this.camera.zoom * Math.exp(-e.deltaY * 0.0015);
     this.camera.zoom = THREE.MathUtils.clamp(z, 0.25, 4);
     this.camera.updateProjectionMatrix();
+    const rect = this.dom.getBoundingClientRect();
+    const px = e.clientX - rect.left - rect.width / 2;
+    const py = e.clientY - rect.top - rect.height / 2;
+    const shrink = before - this.worldPerPixel();
+    const { right, forward } = this.screenAxes();
+    this.target.addScaledVector(right, px * shrink);
+    this.target.addScaledVector(forward, (-py * shrink) / Math.sin(ELEVATION));
+    this.clampTarget();
+  }
+
+  /** Panning (and zooming) stops a little beyond the edge of the map. */
+  clampTarget() {
+    const half = mapHalfSize();
+    this.target.x = THREE.MathUtils.clamp(this.target.x, -half.x - 2, half.x + 2);
+    this.target.z = THREE.MathUtils.clamp(this.target.z, -half.z - 2, half.z + 2);
   }
 
   onPointerDown(e) {
@@ -84,16 +114,12 @@ export class CameraController {
     const dy = e.clientY - this.lastPointer.y;
     this.lastPointer = { x: e.clientX, y: e.clientY };
 
-    const worldPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.dom.clientHeight;
+    const worldPerPixel = this.worldPerPixel();
     // Horizontal screen axis maps directly to ground; vertical is foreshortened by the elevation.
-    const right = new THREE.Vector3(Math.cos(this.azimuth), 0, -Math.sin(this.azimuth));
-    const forward = new THREE.Vector3(-Math.sin(this.azimuth), 0, -Math.cos(this.azimuth));
+    const { right, forward } = this.screenAxes();
     this.target.addScaledVector(right, -dx * worldPerPixel);
     this.target.addScaledVector(forward, (dy * worldPerPixel) / Math.sin(ELEVATION));
-    // Panning stops a little beyond the edge of the map.
-    const half = mapHalfSize();
-    this.target.x = THREE.MathUtils.clamp(this.target.x, -half.x - 2, half.x + 2);
-    this.target.z = THREE.MathUtils.clamp(this.target.z, -half.z - 2, half.z + 2);
+    this.clampTarget();
   }
 
   onPointerUp(e) {

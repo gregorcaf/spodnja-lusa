@@ -2,10 +2,13 @@
 // services ordered per district (the game finds a free plot in that district). Time stops while
 // a panel is open.
 
-import { PROJECTS, CONTRACTORS } from '../game/content/projects.js';
-import { projectState, checkProject, projectDistrict } from '../game/projects.js';
+import { PROJECTS, CONTRACTORS, STAGES } from '../game/content/projects.js';
+import { projectState, checkProject, projectDistrict, buildMonths, monthsLeft, projectProgress, checkRush, nightCost, electionBonusActive } from '../game/projects.js';
+import { CONFIG } from '../config.js';
 import { toolBlocked, toolCost } from '../game/building.js';
 import { DISTRICTS } from '../game/map.js';
+import { traitsOf, wantsMet, projectFans } from '../game/districts.js';
+import { graffitiCount, cleanCost } from '../game/streetLife.js';
 import { TOOL_INFO } from '../game/texts.js';
 import { formatEuro } from '../game/util.js';
 import { openModal } from './modal.js';
@@ -28,16 +31,28 @@ function paused(game, html) {
   };
 }
 
-export function openProjects(game, { onResult }) {
+/**
+ * `focus`: a project id to scroll to and highlight (when opened from a map pin).
+ * `onLocate(id)`: the 📍 button – show the project on the map.
+ * `onToggle(open)`: the panel opened or closed (the map then shows the planned streets).
+ */
+export function openProjects(game, { onResult, focus = null, onLocate = null, onToggle = null }) {
   const s = game.state;
   const money = (n) => formatEuro(n, { sign: true });
-  const cards = PROJECTS.map((p) => {
+  const card = (p) => {
     const r = projectState(s, p.id);
     const d = DISTRICTS[projectDistrict(p)];
     let action;
+    let progress = '';
     if (r?.phase === 'done') action = '<span class="bp-done">✔ končano</span>';
-    else if (r) action = `<span class="pj-status">🏗️ še ${r.left} mes.${r.annexes ? ` · aneksi: ${r.annexes}` : ''}</span>`;
-    else {
+    else if (r) {
+      // A building site: how far it is, and the ways to hurry it.
+      const rush = checkRush(s, p.id);
+      progress = `<div class="pj-progress"><i style="width:${Math.round(projectProgress(r) * 100)}%"></i></div>
+        <div class="muted">${p.kind === 'small' ? '🏗️ gradnja' : STAGES[r.stage || 0]} · še ${monthsLeft(r)} mes.${r.annexes ? ` · aneksi: ${r.annexes}` : ''}</div>`;
+      action = `<button class="pj-night secondary${r.night ? ' active' : ''}" data-night="${p.id}" title="Hitreje, a sosedje ne spijo (sreča v okolici ${CONFIG.projects.nightGloom}/mes)">🌙 Nočne izmene ${r.night ? 'ON' : 'OFF'} · ${formatEuro(nightCost(p))}/mes</button>
+        <button class="pj-rush secondary" data-rush="${p.id}" ${rush.ok ? '' : 'disabled'} title="${escapeHtml(rush.ok ? `${rush.months} mes. prej` : rush.reason)}">📝 Aneks za nadure · ${formatEuro(rush.cost || 0)}</button>`;
+    } else {
       action = Object.entries(CONTRACTORS)
         .map(([key, c]) => {
           const check = checkProject(s, p.id, key);
@@ -47,22 +62,54 @@ export function openProjects(game, { onResult }) {
         })
         .join('');
     }
-    return `<div class="pj-card${r?.phase === 'done' ? ' done' : ''}">
-      <div class="pj-head"><span class="pj-icon">${p.icon}</span><div><b>${escapeHtml(p.name)}</b><div class="muted">${d ? d.name : ''} · ${p.months} mes. · ${money(p.monthly)}/mes</div></div></div>
+    // Which districts will cheer and which will hang banners when it's done.
+    const fans = projectFans(p.id);
+    const crowd = [fans.likes.length ? `👍 ${fans.likes.join(', ')}` : '', fans.dislikes.length ? `👎 ${fans.dislikes.join(', ')}` : ''].filter(Boolean).join(' · ');
+    return `<div class="pj-card${r?.phase === 'done' ? ' done' : ''}${p.id === focus ? ' focus' : ''}" data-card="${p.id}">
+      <div class="pj-head"><span class="pj-icon">${p.icon}</span><div><b>${escapeHtml(p.name)}</b><div class="muted">${d ? d.name : ''} · ${buildMonths(p)} mes. · ${money(p.monthly)}/mes</div></div></div>
       <p>${escapeHtml(p.desc)}</p>
-      <div class="pj-actions">${action}</div>
+      ${crowd ? `<div class="pj-fans muted">${escapeHtml(crowd)}</div>` : ''}
+      ${progress}
+      <div class="pj-actions">${onLocate ? `<button class="pj-locate secondary" data-locate="${p.id}" title="Pokaži na zemljevidu">📍</button>` : ''}${action}</div>
     </div>`;
-  }).join('');
+  };
+  const big = PROJECTS.filter((p) => p.kind !== 'small').map(card).join('');
+  const small = PROJECTS.filter((p) => p.kind === 'small').map(card).join('');
+  const election = electionBonusActive(s) ? `<p class="pj-hint">🗳️ Volitve so blizu: kar odprete zdaj, šteje dvojno.</p>` : '';
   const { el, close } = paused(game, `<header><div class="kicker">Mestni projekti · igra je na pavzi</div><h3>Kaj bo mesto gradilo?</h3></header>
-    <div class="body pj-list">${cards}</div>
+    <div class="body pj-list">${election}${big}<div class="pj-section">⚡ Hitri projekti · mesec ali dva</div>${small}</div>
     <footer><button id="pj-close" class="secondary">Zapri</button></footer>`);
-  el.querySelector('#pj-close').addEventListener('click', close);
+  onToggle?.(true);
+  const done = () => {
+    close();
+    onToggle?.(false);
+  };
+  el.querySelector('#pj-close').addEventListener('click', done);
   el.querySelectorAll('.pj-start').forEach((b) =>
     b.addEventListener('click', () => {
-      close();
+      done();
       onResult(game.startProject(b.dataset.id, b.dataset.c));
     }),
   );
+  el.querySelectorAll('.pj-night').forEach((b) =>
+    b.addEventListener('click', () => {
+      done();
+      onResult(game.toggleNightShift(b.dataset.night));
+    }),
+  );
+  el.querySelectorAll('.pj-rush').forEach((b) =>
+    b.addEventListener('click', () => {
+      done();
+      onResult(game.rushProject(b.dataset.rush));
+    }),
+  );
+  el.querySelectorAll('.pj-locate').forEach((b) =>
+    b.addEventListener('click', () => {
+      done();
+      onLocate(b.dataset.locate);
+    }),
+  );
+  if (focus) el.querySelector(`[data-card="${focus}"]`)?.scrollIntoView({ block: 'center' });
 }
 
 export function openServices(game, { onResult, district = null }) {
@@ -70,14 +117,20 @@ export function openServices(game, { onResult, district = null }) {
   const render = () => {
     const s = game.state;
     const tabs = DISTRICTS.map((d) => `<button class="pj-district${d.id === chosen ? ' active' : ''}" data-d="${d.id}">${escapeHtml(d.name)}</button>`).join('');
+    const traits = traitsOf(chosen);
+    const met = wantsMet(s)[chosen];
     const tiles = SERVICE_TYPES.map((t) => {
       const info = TOOL_INFO[t];
       const blocked = toolBlocked(s, t);
-      return `<button class="pj-service" data-t="${t}" ${blocked ? `disabled title="${escapeHtml(blocked.reason)}"` : `title="${escapeHtml(info.note || info.name)}"`}>
+      const wanted = t === traits.wants && !met;
+      return `<button class="pj-service${wanted ? ' wanted' : ''}" data-t="${t}" ${blocked ? `disabled title="${escapeHtml(blocked.reason)}"` : `title="${escapeHtml(info.note || info.name)}"`}>
         <span class="pj-icon">${info.icon}</span><small>${escapeHtml(info.label || info.name)}</small><small class="muted">${formatEuro(toolCost(t))}</small></button>`;
     }).join('');
     return `<header><div class="kicker">Storitve po četrtih · igra je na pavzi</div><h3>Kaj potrebuje četrt?</h3></header>
-      <div class="body"><div class="pj-districts">${tabs}</div><div class="pj-services">${tiles}</div></div>
+      <div class="body"><div class="pj-districts">${tabs}</div>
+        ${traits.motto ? `<p class="pj-motto">${escapeHtml(traits.motto)} ${traits.wants ? `<b>${met ? '✔ Želja izpolnjena' : `⭐ Želijo si: ${escapeHtml(TOOL_INFO[traits.wants].name)}`}</b>` : ''}</p>` : ''}
+        <div class="pj-services">${tiles}</div>
+        ${graffitiCount(s, chosen) ? `<button class="pj-clean secondary" ${s.budget < cleanCost(s, chosen) ? 'disabled' : ''}>🧽 Očisti grafite (${graffitiCount(s, chosen)}) · ${formatEuro(cleanCost(s, chosen))}</button>` : ''}</div>
       <footer><button id="pj-close" class="secondary">Zapri</button></footer>`;
   };
   const { el, close } = paused(game, render());
@@ -90,6 +143,10 @@ export function openServices(game, { onResult, district = null }) {
         bind();
       }),
     );
+    el.querySelector('.pj-clean')?.addEventListener('click', () => {
+      close();
+      onResult(game.cleanGraffiti(chosen));
+    });
     el.querySelectorAll('.pj-service').forEach((b) =>
       b.addEventListener('click', () => {
         close();

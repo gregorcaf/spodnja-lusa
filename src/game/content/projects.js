@@ -4,9 +4,11 @@
 //
 // kind: 'site'   on a real plot (see SITES in the map data), drawn as `visual` when finished
 //       'street' on real streets (geo `streets[key]`), drawn as an overlay
-// cost € (paid at the start), months to build, monthly €/month when done (+ income, − upkeep),
+//       'small'  a quick project on a free plot of `district` (chosen when it starts), drawn as `visual`
+// cost € (paid at the start), months to build (× CONFIG.projects.timeScale), monthly €/month when done (+ income, − upkeep),
 // effect on completion: homeHappy (the site's district), envyElse (everyone else), allHappy, propaganda,
 // during: monthly happiness in the site's district while it's a building site (usually negative).
+// affects: other districts the works pass through (street projects): they get `during` too.
 
 export const PROJECTS = [
   {
@@ -91,7 +93,7 @@ export const PROJECTS = [
     done: 'Slovenska je zaprta za avtomobile. Pešci so navdušeni, vozniki iščejo pot okoli že tretji dan.',
   },
   {
-    id: 'tram', kind: 'street', street: 'tram', overlay: 'tram', icon: '🚋', district: 'Center',
+    id: 'tram', kind: 'street', street: 'tram', overlay: 'tram', icon: '🚋', district: 'Center', affects: ['Bežigrad', 'Vič'],
     name: 'Tramvaj',
     desc: 'Tramvaj od Ježice do Viča. Obljubljen tolikokrat, da ga imajo upokojenci za mit.',
     cost: 260000, months: 16, monthly: -1500,
@@ -100,7 +102,7 @@ export const PROJECTS = [
     done: 'Po šestdesetih letih spet vozi tramvaj. Prvi dan je zamudil samo enkrat, kar je mestni rekord.',
   },
   {
-    id: 'bikes', kind: 'street', street: 'bikes', overlay: 'bikes', icon: '🚴', district: 'Šiška',
+    id: 'bikes', kind: 'street', street: 'bikes', overlay: 'bikes', icon: '🚴', district: 'Šiška', affects: ['Moste'],
     name: 'Kolesarske steze',
     desc: 'Zelene steze po Celovški in Zaloški. Pločniki postanejo pločniki, kolesarji pa veseli.',
     cost: 35000, months: 4, monthly: -150,
@@ -109,6 +111,60 @@ export const PROJECTS = [
     done: 'Kolesarske steze so pobarvane. Na njih že parkira dostavnik.',
   },
 ];
+
+/** Small projects: cheap, a month or two, and something opens between the big ones. */
+const SMALL = [
+  {
+    id: 'fountain', visual: 'fountain', icon: '⛲', district: 'Center',
+    name: 'Fontana na trgu',
+    desc: 'Nova fontana na trgu. Turisti bodo vanjo metali kovance, mesto jih bo pobiralo.',
+    cost: 12000, months: 2, monthly: 100,
+    effect: { homeHappy: 4, envyElse: 1, allHappy: 0, propaganda: 2 },
+    done: 'Fontana je odprta. Prvi dan so v njej našli 43 € in enega golobja, ki se je kopal.',
+  },
+  {
+    id: 'playground', visual: 'playground', icon: '🛝', district: 'Dravlje',
+    name: 'Otroško igrišče',
+    desc: 'Tobogan, gugalnice in peskovnik. Starši dobijo klop, otroci modrice.',
+    cost: 15000, months: 2, monthly: -100,
+    effect: { homeHappy: 5, envyElse: 2, allHappy: 0, propaganda: 1 },
+    done: 'Igrišče je odprto. Najdaljša vrsta je bila za tobogan – stali so v njej očetje.',
+  },
+  {
+    id: 'riverlights', visual: 'lights', icon: '💡', district: 'Trnovo',
+    name: 'Luči ob nabrežju',
+    desc: 'Lučke ob Ljubljanici in Gradaščici. Romantično za zaljubljence, svetlo za kolesarje.',
+    cost: 8000, months: 1, monthly: -80,
+    effect: { homeHappy: 3, envyElse: 1, allHappy: 1, propaganda: 1 },
+    done: 'Nabrežje je osvetljeno. Zaljubljenci so se preselili v temnejši del mesta.',
+  },
+  {
+    id: 'bikeshare', visual: 'bikeshare', icon: '🚲', district: 'Moste',
+    name: 'Postaja za izposojo koles',
+    desc: 'Dvajset koles za izposojo. Vsaj dvajset dni.',
+    cost: 6000, months: 1, monthly: -50,
+    effect: { homeHappy: 3, envyElse: 1, allHappy: 0, propaganda: 1 },
+    done: 'Postaja za kolesa je odprta. Prvo kolo so vrnili čez tri ure – v Mariboru.',
+  },
+  {
+    id: 'toilet', visual: 'toilet', icon: '🚻', district: 'Šiška',
+    name: 'Javno stranišče',
+    desc: 'Pametno javno stranišče s samočistilnim sistemom. Najbolj obiskan projekt mandata.',
+    cost: 5000, months: 1, monthly: -60,
+    effect: { homeHappy: 3, envyElse: 2, allHappy: 0, propaganda: 1 },
+    done: 'Javno stranišče je odprto. Na otvoritvi ni bilo traku, je pa bila vrsta.',
+  },
+  {
+    id: 'benches', visual: 'benches', icon: '🪑', district: 'Jarše',
+    name: 'Klopi in senca',
+    desc: 'Klopi, drevesa in pitnik med bloki. Za upokojence, mamice in golobe.',
+    cost: 4000, months: 1, monthly: -30,
+    effect: { homeHappy: 4, envyElse: 1, allHappy: 0, propaganda: 1 },
+    done: 'Med bloki so nove klopi. Upokojenci so jih zasedli ob šestih zjutraj in jih ne dajo več.',
+  },
+].map((p) => ({ ...p, kind: 'small', during: 0 }));
+
+PROJECTS.push(...SMALL);
 
 /** Who builds it. */
 export const CONTRACTORS = {
@@ -120,4 +176,11 @@ export const PROJECT_NEWS = {
   start: '{Loc} se je začel projekt »{name}«. Izvajalec: {who}. Rok: {months} mesecev. Optimistično.',
   delay: 'Projekt »{name}« zamuja še {n} mes. Izvajalec pravi, da je kriv dež. Lani je bila kriva suša.',
   overrun: 'Projekt »{name}« se je podražil za {cost}. Aneks št. {k} je že podpisan.',
+  rush: 'Aneks za nadure na projektu »{name}«: {cost} več, {n} mes. prej. Delavci so navdušeni, računovodstvo manj.',
+  nightOn: 'Na gradbišču »{name}« zdaj delajo tudi ponoči. Sosedje so kupili čepke, bager pa luči.',
+  nightOff: 'Na gradbišču »{name}« je ponoči spet tiho. Sosedje so prvič po mesecih spali.',
+  election: 'Projekt »{name}« je odprt tik pred volitvami. Naključje, pravi župan. Volivci si bodo zapomnili.',
 };
+
+/** What a building site is doing (stage 0–2). */
+export const STAGES = ['🕳️ izkop', '🏗️ konstrukcija', '🎉 likof in zaključna dela'];

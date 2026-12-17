@@ -67,7 +67,7 @@ function steps(game, hooks) {
     {
       target: stat('budget'),
       title: 'Proračun',
-      text: `<p>V oklepaju je mesečni izid.</p>`,
+      text: `<p>V oklepaju je mesečni izid. V minusu tečejo <b>obresti</b>, globoko v dolgu pa pride <b>prisilna uprava</b>.</p>`,
     },
     {
       target: stat('happy'),
@@ -103,7 +103,8 @@ function steps(game, hooks) {
       extra: $('#sidebar [data-panel="services"]'),
       title: 'Gradnja',
       text: `<p>Mesto je že zgrajeno. Vi začenjate <b>projekte</b> – Stožice, kanal C0, tramvaj … – in naročate <b>vrtce, šole in ambulante</b> po četrtih.</p>
-        <p>Projekt lahko dobi javni razpis ali <b>bratranec</b>. Bratranec je cenejši. Za vas.</p>`,
+        <p>Projekt lahko dobi javni razpis ali <b>bratranec</b>. Bratranec je cenejši. Za vas.</p>
+        <p>Vsaka četrt si želi nekaj drugega ⭐ in nekaterih projektov ne mara 👎.</p>`,
     },
     {
       target: $('#lever-list'),
