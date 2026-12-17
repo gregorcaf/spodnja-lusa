@@ -359,9 +359,10 @@ export const MAP_EVENTS = {
       effect: { propaganda: 5, districtHappy: 4, happy: 1 },
       news: 'Župan je prerezal trak in odprl »{name}«. Fotografija je na vseh naslovnicah.',
     }),
-    ignoreHint: () => `Sicer: trak prereže ${EX_MAYOR}, propaganda −3`,
+    // Missing it only loses the bonus (a penalty would make building worse than doing nothing).
+    ignoreHint: () => `Sicer: trak prereže ${EX_MAYOR} in pobere zasluge`,
     expire: () => ({
-      effect: { propaganda: -3, happy: -1 },
+      effect: {},
       news: `Župana ni bilo na otvoritvi. Trak »{name}« je prerezal bivši župan ${EX_MAYOR} in razložil, da je bil projekt itak njegova ideja.`,
     }),
   },

@@ -42,6 +42,8 @@ export function advanceMonth(state) {
   for (const c of state.citizens) {
     c.happy += (m.happinessTarget - c.happy) * m.happinessPull;
     c.envy += (m.envyDrift + state.extraEnvyDrift) * traitsOf(c.home).envy;
+    // Old grudges fade a little: envy relaxes toward its resting level (it still drifts upward).
+    c.envy += (m.envyRest - c.envy) * m.envyPull;
     clampCitizen(c);
   }
   const taxNews = applyMonthlyTax(state);

@@ -31,7 +31,7 @@ export const DEFAULT_CONFIG = {
 
   economy: {
     startBudget: 150000,
-    baseIncome: 6000, // € per month
+    baseIncome: 14000, // € per month (state money for a capital; simulated: one big project every ~6 months)
     baseCost: 9000, // salaries and coffee for the city hall (the city's own streets included)
   },
 
@@ -127,10 +127,12 @@ export const DEFAULT_CONFIG = {
   },
 
   month: {
-    // "Hard" difficulty: even a good mayor loses support over a term and must win it back.
-    happinessTarget: 30,
+    // Tuned with bot games (2026-12): an active mayor keeps the city, a passive one faces riots in ~2 years.
+    happinessTarget: 37,
     happinessPull: 0.08, // 8 % pull toward target per month
-    envyDrift: 2, // "they always find something"
+    envyDrift: 1,
+    envyRest: 30, // envy relaxes toward this …
+    envyPull: 0.025, // … by this share per month
     propagandaDecay: 1,
     affairDecay: 0.5,
   },
