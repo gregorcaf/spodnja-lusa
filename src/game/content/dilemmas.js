@@ -7,9 +7,14 @@
 //   when(state)                          optional extra condition
 //   season: 'winter' | 'spring' | 'summer' | 'autumn'   only in that season
 //   yearly: month (0–11)                 a yearly event: shown once in that month every year
-//   options: [{ label, effect, later: [{ in, chance, effect, news, elseEffect, elseNews }], news }]
+//   districtName: 'Moste'                the card always happens in this district
+//   once: true                           shown at most once per game (story openers)
+//   chain: true                          a story step: only comes when an earlier option's `next` queued it
+//   options: [{ label, effect, later: [{ in, chance, effect, news, elseEffect, elseNews }], news, next: { id, in } }]
 //     effect is shown on the button; `later` stays hidden (only hinted at).
 
+import { CITY_DILEMMAS } from './cityDilemmas.js';
+import { STORIES } from './stories.js';
 
 export const DILEMMAS = [
   {
@@ -1021,4 +1026,6 @@ export const DILEMMAS = [
       },
     ],
   },
+  ...CITY_DILEMMAS,
+  ...STORIES,
 ];

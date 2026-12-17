@@ -18,7 +18,7 @@ export function showElection(result, { onContinue, onRecount, onAccept, onVerdic
     )
     .join('');
   const { el, close } = openModal(
-    `<header><div class="kicker">${escapeHtml(place)} · ${result.early ? 'Nezaupnica mestnega sveta' : `Volilna noč · ${result.term}. mandat`}</div><h3>${result.early ? 'Predčasne volitve' : 'Volitve župana'}</h3></header>
+    `<header><div class="kicker">${escapeHtml(place)} · ${result.early === 'debt' ? 'Prisilna uprava' : result.early ? 'Nezaupnica mestnega sveta' : `Volilna noč · ${result.term}. mandat`}</div><h3>${result.early ? 'Predčasne volitve' : 'Volitve župana'}</h3></header>
      <div class="body">
        <p>Protikandidat: <strong>${escapeHtml(result.opponentName)}</strong></p>
        <table class="election-table">

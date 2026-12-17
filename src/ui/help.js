@@ -182,7 +182,7 @@ export function leverHelp(id, game) {
 
 const STAT_HELP = {
   date: ['📅 Datum', 'Preslednica ustavi čas.'],
-  budget: ['💰 Proračun', 'V oklepaju je mesečni izid.'],
+  budget: ['💰 Proračun', () => `V oklepaju je mesečni izid. V minusu: ${CONFIG.debt.interestRate * 100} % obresti na mesec; ${CONFIG.debt.months} mes. pod ${formatEuro(CONFIG.debt.limit)} = prisilna uprava.`],
   secret: ['🤫 Skrivni račun', 'Denar »za vsak primer«.'],
   affair: ['🕵️ Tveganje afere', () => `Od ${CONFIG.unrest.protestAt} % protesti, od ${CONFIG.unrest.riotAt} % neredi.`],
   happy: ['😊 Povprečna sreča', 'Kako zadovoljni so občani.'],

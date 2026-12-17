@@ -92,6 +92,7 @@ export function startNewTerm(state) {
   state.bribeTried = false;
   state.opponentWithdrawn = false;
   state.riotMonths = 0;
+  state.debtMonths = 0; // a fresh mandate: the administrator gives the city another chance
   for (const c of state.citizens) c.boughtVote = false;
 }
 

@@ -20,6 +20,7 @@ import { SPOTS, CAMERA } from '../maps/ljubljana.js';
 import { districtStats } from '../game/stats.js';
 import { seasonOf } from '../game/seasons.js';
 import { disconnectedBuildings } from '../game/roads.js';
+import { projectById, projectPoint, projectPins } from '../game/projects.js';
 
 export class MapView {
   constructor(container, game) {
@@ -200,6 +201,13 @@ export class MapView {
   }
 
   /** Ground position of the current live event, or null when there is none. */
+  /** Where a project is on the map (for the 📍 button and the pins). */
+  projectWorld(id) {
+    const p = projectById(id);
+    const at = p && projectPoint(p);
+    return at ? tileToWorld(at.x - 0.5, at.y - 0.5) : null;
+  }
+
   eventWorld() {
     if (!this.game.state.mapEvent || !this.mapEvents.hit) return null;
     const p = this.mapEvents.hit.position;
@@ -309,16 +317,17 @@ export class MapView {
     if (this.pointer && !this.controls.panning) this.pick();
     const state = this.game.state;
     this.mapEvents.update(worldDt, state);
-    this.citizens.update(worldDt, this.hover.citizenId, this.selectedId, this.mapEvents.threat, Math.max(1, state.speed));
+    this.citizens.update(worldDt, this.hover.citizenId, this.selectedId, this.mapEvents.threat, Math.min(3, Math.max(1, state.speed)));
     // The mayor hurries along with the game speed, so events stay reachable at 2× and 3×.
-    this.mayor.update(worldDt, Math.max(1, state.speed));
-    this.vehicles.update(worldDt, Math.max(1, state.speed));
+    this.mayor.update(worldDt, Math.min(3, Math.max(1, state.speed)));
+    this.vehicles.update(worldDt, Math.min(3, Math.max(1, state.speed)));
     this.krpan.update(worldDt, state);
     this.effects.update(worldDt, this.time, this.game.state.party ? this.citizens.dancers() : [], this.game.state, this.citizens.gatherers());
     this.labels.update(worldDt, this.game.state, this.citizens);
     this.labels.updateEventMarker(state.mapEvent ? this.game.describeMapEvent() : null, this.mapEvents.anchor);
     this.labels.updateRibbonMarkers(this.game.pendingRibbons());
     this.labels.updateNoRoadMarkers(this.noRoad);
+    this.labels.updateProjectPins(projectPins(state));
     this.labels.updateEmotes(worldDt);
     this.renderer.render(this.scene, this.camera);
   }

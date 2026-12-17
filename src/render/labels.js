@@ -53,6 +53,43 @@ export class Labels {
     }
   }
 
+  /**
+   * A pin above every project that isn't finished: yellow for a plot waiting for the mayor, orange with
+   * the months left for a building site. Clicking a pin calls `onProjectPin(id)`.
+   */
+  updateProjectPins(list) {
+    this.projectPins ??= new Map();
+    const keep = new Set();
+    for (const p of list) {
+      keep.add(p.id);
+      let el = this.projectPins.get(p.id);
+      if (!el) {
+        el = document.createElement('button');
+        el.className = 'project-pin';
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.onProjectPin?.(p.id);
+        });
+        this.container.appendChild(el);
+        this.projectPins.set(p.id, el);
+      }
+      const progress = p.left != null ? `<span class="pp-left">${p.night ? '🌙' : '🏗️'} ${p.left} mes.</span><span class="pp-bar"><i style="width:${Math.round(p.progress * 100)}%"></i></span>` : '';
+      const html = `<span class="pp-icon">${p.icon}</span><span class="pp-name">${p.name}</span>${progress}`;
+      if (el.dataset.html !== html) {
+        el.dataset.html = html;
+        el.innerHTML = html;
+        el.classList.toggle('building', p.left != null);
+      }
+      this.place(el, tileToWorld(p.x, p.y, this.tmp2).setY(this.tmp2.y + 0.8));
+    }
+    for (const [id, el] of this.projectPins) {
+      if (!keep.has(id)) {
+        el.remove();
+        this.projectPins.delete(id);
+      }
+    }
+  }
+
   /** 🚧 markers above buildings that have no road (and therefore don't work). */
   updateNoRoadMarkers(list) {
     this.noRoadMarkers ??= new Map();

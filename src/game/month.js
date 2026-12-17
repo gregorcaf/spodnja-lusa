@@ -11,6 +11,9 @@ import { applyMonthlyTax } from './taxes.js';
 import { tickMayorCooldowns } from './mayor.js';
 import { applyMonthlyUnrest, assignProtesters } from './unrest.js';
 import { applyMonthlyServices } from './services.js';
+import { applyDebt } from './debt.js';
+import { applyDistrictMoods, traitsOf } from './districts.js';
+import { applyStreetLife } from './streetLife.js';
 import { pick } from './util.js';
 
 export function dateLabel(state) {
@@ -25,6 +28,7 @@ export function advanceMonth(state) {
   const special = specialDeals(state);
 
   state.budget += income.total - expenses.total + special;
+  const debtNews = applyDebt(state);
   const unrest = applyMonthlyUnrest(state);
   // Riot months in a row: after a few, the council loses patience (see Game.nextMonth).
   state.riotMonths = state.unrest === 'riot' ? (state.riotMonths || 0) + 1 : 0;
@@ -37,12 +41,14 @@ export function advanceMonth(state) {
   const m = CONFIG.month;
   for (const c of state.citizens) {
     c.happy += (m.happinessTarget - c.happy) * m.happinessPull;
-    c.envy += m.envyDrift + state.extraEnvyDrift;
+    c.envy += (m.envyDrift + state.extraEnvyDrift) * traitsOf(c.home).envy;
     clampCitizen(c);
   }
   const taxNews = applyMonthlyTax(state);
   // Clinic and shops (before the month changes).
   const serviceNews = applyMonthlyServices(state);
+  const districtNews = applyDistrictMoods(state);
+  const streetNews = applyStreetLife(state);
   tickMayorCooldowns(state);
   state.propaganda = Math.max(0, state.propaganda - m.propagandaDecay);
   state.affair = Math.max(0, state.affair - m.affairDecay);
@@ -82,11 +88,11 @@ export function advanceMonth(state) {
       education: income.education,
       total: income.total,
     },
-    expenses: { base: expenses.base, upkeep: expenses.upkeep, total: expenses.total },
+    expenses: { base: expenses.base, upkeep: expenses.upkeep, interest: expenses.interest, total: expenses.total },
     special,
     balance: income.total - expenses.total + special - (unrest.damage ? unrest.damage.cost : 0),
     events,
-    wishNews: [...wishNews, ...taxNews, ...serviceNews],
+    wishNews: [...debtNews, ...wishNews, ...taxNews, ...serviceNews, ...districtNews, ...streetNews],
     unrest: unrest.level,
     damage: unrest.damage,
     startBudget,

@@ -3,10 +3,12 @@
 import { CONFIG } from '../config.js';
 import { DISTRICTS } from './map.js';
 import { clampCitizen } from './citizens.js';
+import { traitsOf } from './districts.js';
 
 /** Envy multiplier for a citizen living in `home` when something happens in `district`. */
 export function envyFactor(home, district) {
-  const base = CONFIG.envy.multiplier;
+  // Some districts are simply more envious than others.
+  const base = CONFIG.envy.multiplier * traitsOf(home).envy;
   return DISTRICTS[district]?.rivals.includes(home) ? base * CONFIG.envy.rivalMultiplier : base;
 }
 

@@ -208,6 +208,8 @@ export function useLever(state, id) {
         clampCitizen(c);
       }
       if (win) state.propaganda += cfg.winPropaganda;
+      // After a derby the fans are restless for a while: more graffiti (streetLife.js).
+      state.fansRestless = CONFIG.streetLife.fansAfterDerby;
       const news = [pick(win ? txt.win : txt.lose)];
       // Sometimes the after-party with the Maribor team ends in a fight.
       if (Math.random() < cfg.brawlChance) {

@@ -169,6 +169,20 @@ let hover = null;
 let paint = null; // { start, end } while a road is being dragged
 
 /** What came of starting a project or ordering a service: a toast and a sound. */
+/** The projects panel; `focus` scrolls to one project (from a map pin). */
+function showProjects(focus = null) {
+  openProjects(game, {
+    onResult: onBuildResult,
+    focus,
+    onLocate(id) {
+      const p = view.projectWorld(id);
+      if (p) view.controls.lookAt(p, Math.max(view.camera.zoom, 1.2));
+    },
+    onToggle: (open) => view.world.setPlans(open),
+  });
+}
+view.labels.onProjectPin = (id) => showProjects(id);
+
 function onBuildResult(res) {
   if (!res.ok) return toast(res.reason, 'error');
   toast(res.news, 'good', 6000);
@@ -176,7 +190,7 @@ function onBuildResult(res) {
 }
 
 const sidebar = createSidebar(document.getElementById('sidebar'), game, {
-  onProjects: () => openProjects(game, { onResult: onBuildResult }),
+  onProjects: () => showProjects(),
   onServices: () => openServices(game, { onResult: onBuildResult }),
   onToolChange(t) {
     tool = t;
@@ -273,7 +287,7 @@ game.on('ribbon', (r) => {
 });
 
 // Live map events: announce, then report how it ended.
-const EVENT_SOUNDS = { bear: 'growl', tractor: 'tractor', wedding: 'fanfare', fire: 'fire', journalist: 'camera', tourists: 'camera', pothole: 'error', protest: 'alert', scooters: 'paper', film: 'camera', roadworks: 'tractor' };
+const EVENT_SOUNDS = { bear: 'growl', tractor: 'tractor', wedding: 'fanfare', fire: 'fire', journalist: 'camera', tourists: 'camera', pothole: 'error', protest: 'alert', scooters: 'paper', film: 'camera', roadworks: 'tractor', siteProtest: 'alert', opening: 'fanfare', topping: 'fanfare', cyclists: 'alert', metelkova: 'fanfare', graffiti: 'paper', mural: 'camera', streetPaper: 'paper' };
 game.on('mapevent', (e) => {
   if (e.phase === 'start') {
     toast(`${e.info.icon} ${e.info.announce} 👉`, 'info', 9000, { onClick: showEvent });

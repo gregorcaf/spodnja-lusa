@@ -60,6 +60,7 @@ export function showMonthReport(r, { onOpen, onClose } = {}) {
           ${r.income.strike ? `<tr class="neg-ink"><td>Davčna stavka protestnikov</td><td>${formatEuro(-r.income.strike)}</td></tr>` : ''}
           <tr><td>Plače in kava mestne uprave</td><td>${formatEuro(-r.expenses.base)}</td></tr>
           <tr><td>Vzdrževanje objektov</td><td>${formatEuro(-r.expenses.upkeep)}</td></tr>
+          ${r.expenses.interest ? `<tr class="neg-ink"><td>🏦 Obresti za dolg</td><td>${formatEuro(-r.expenses.interest)}</td></tr>` : ''}
           ${r.damage?.cost ? `<tr class="neg-ink"><td>${r.unrest === 'riot' ? 'Sanacija po neredih' : 'Popravila po protestih'}</td><td>${formatEuro(-r.damage.cost)}</td></tr>` : ''}
           <tr class="sum"><td>Mesečni saldo</td><td class="${r.balance >= 0 ? 'pos-ink' : 'neg-ink'}">${formatEuro(r.balance, { sign: true })}</td></tr>
           <tr><td><strong>Proračun</strong></td><td><strong>${formatEuro(r.budget)}</strong></td></tr>

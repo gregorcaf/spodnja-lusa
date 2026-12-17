@@ -711,6 +711,31 @@ export const SERVICE_NEWS = {
   policeSaved: 'Policija je med neredi {loc} preprečila požar. Napisala je tudi tri kazni za parkiranje.',
 };
 
+export const STREET_NEWS = {
+  cleaned: [
+    '{Loc} so očistili {n} grafitov za {cost}. Dragonsi so že kupili nove sprejeve.',
+    'Čistilci so {loc} odstranili {n} grafitov. Ena fasada je zdaj bolj čista kot pred grafiti.',
+  ],
+  brokenPromise: [
+    'Kolesarji so se spomnili županove obljube. Kolesarskih stez še ni, je pa nova kolumna o »praznih obljubah«.',
+    'Pol leta po obljubi kolesarskih stez kolesarji še vedno vozijo med avtomobili. In pišejo pisma.',
+  ],
+};
+
+export const DEBT_NEWS = {
+  red: [
+    'Mestni proračun je v minusu. Banka je poslala voščilnico in obračun obresti.',
+    'Občani godrnjajo: »Če bi mi tako gospodarili doma, bi nam izklopili elektriko.«',
+    'Računovodkinja na magistratu je začela kaditi. Prej ni.',
+  ],
+  warning: [
+    'Država opozarja: mesto je globoko v dolgovih. Če se ne izkoplje, čez {n} mes. pride prisilna uprava.',
+    'Ministrstvo za finance je poklicalo župana. Dvakrat. Do prisilne uprave še {n} mes.',
+    'Banka ne odgovarja več na županove klice. Prisilna uprava grozi čez {n} mes.',
+  ],
+  forced: 'Mesto je že {n} mesece globoko v dolgovih. Država je uvedla prisilno upravo, mestni svet je razpisal predčasne volitve!',
+};
+
 export const TAX_NEWS = {
   raised: [
     'Občina je davek na hišo dvignila na {rate}. Občani so odlok prvič v zgodovini prebrali do konca.',

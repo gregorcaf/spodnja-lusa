@@ -31,7 +31,7 @@ import { performAction, forecast, checkAction } from './building.js';
 import { useLever, checkLever } from './levers.js';
 import { advanceMonth } from './month.js';
 import { unrestLevel, unrestCause, assignProtesters, protesterCount } from './unrest.js';
-import { drawDilemma, presentDilemma, resolveDilemma, dueYearlyEvent } from './dilemmas.js';
+import { drawDilemma, presentDilemma, resolveDilemma, dueYearlyEvent, dueStoryStep } from './dilemmas.js';
 import { spawnWish, payWish, checkBuildWishes } from './wishes.js';
 import {
   checkElectionCalendar,
@@ -45,21 +45,23 @@ import {
   buyVote,
   bribeOpponent,
 } from './elections.js';
-import { UNREST, PARTY_BROKEN_UP } from './texts.js';
+import { UNREST, PARTY_BROKEN_UP, DEBT_NEWS } from './texts.js';
+import { forcedAdministration } from './debt.js';
+import { cleanGraffiti } from './streetLife.js';
 import { giveEnvelope } from './envelopes.js';
 import { checkKpk } from './kpk.js';
 import { setTaxRate } from './taxes.js';
 import { afterParty, tickDrunk } from './partyIncidents.js';
 import { tickConstruction, cutRibbon, pendingRibbons } from './construction.js';
 import { buyUpgrade } from './upgrades.js';
-import { startProject, tickProjects, placeService } from './projects.js';
+import { startProject, tickProjects, placeService, rollSiteProtest, rushProject, toggleNightShift, siteCardFor, projectById, projectDistrict } from './projects.js';
 import { shakeHands, listen } from './mayor.js';
 import { spawnMapEvent, advanceMapEvent, clickMapEvent, describeMapEvent, nextMapEventDelay } from './mapEvents.js';
 import { randFloat } from './util.js';
 import { rollKrpan, tickKrpan, meetKrpan, pourCvicek, ringBells } from './eastereggs.js';
 import { withMunicipality } from './municipality.js';
 
-export const SPEEDS = [0, 1, 2, 3];
+export const SPEEDS = [0, 1, 2, 3, 8]; // 8 = ⏩ until the next card or event (see slowDown)
 
 export function createState() {
   const state = {
@@ -87,6 +89,8 @@ export function createState() {
     dilemmaTimer: randFloat(...CONFIG.dilemmas.firstAfter), // game-months until the next card
     usedDilemmas: [],
     yearlyDone: {}, // yearly event id -> year it was shown
+    storyQueue: [], // story steps waiting for their month: { id, at (monthIndex), ctx }
+    onceDone: [], // story openers already shown (each comes once per game)
 
     // Live map events
     mapEvent: null,
@@ -108,6 +112,7 @@ export function createState() {
     extraEnvyDrift: 0,
     recountUsed: false,
     riotMonths: 0, // riot months in a row (3 → vote of no confidence)
+    debtMonths: 0, // months in a row deep in debt (3 → forced administration, debt.js)
     kpkDue: false, // an investigation card is waiting to be shown
     kpkCooldownUntil: 0, // monthIndex before which no new investigation starts
     votesBought: 0, // this campaign
@@ -121,6 +126,10 @@ export function createState() {
     lastTaxRate: CONFIG.taxes.start,
 
     projects: [], // the city's big projects: { id, contractor, left, phase, annexes } (projects.js)
+    siteEvents: [], // topping-out parties and ribbon-cuttings waiting for a free map: { type, project }
+    bikePromiseAt: null, // promised the cyclists their lanes by this monthIndex (streetLife.js)
+    graffiti: [], // walls tagged by the fans: { x, y, d }
+    fansRestless: 0, // months the fans tag more often (after a derby)
 
     stats: { built: 0, roundabouts: 0, parties: 0, cousins: 0, wishesFulfilled: 0, burned: 0 },
   };
@@ -268,6 +277,19 @@ export class Game extends Emitter {
     const sites = tickProjects(s);
     for (const n of sites.news) this.emit('news', n);
     if (sites.news.length) this.emit('projects', sites);
+    // A site in its second stage brings trouble (a card), in its third a topping-out party; every finished
+    // project gets a ribbon-cutting. Otherwise the neighbours of a building site may protest.
+    for (const st of sites.stages) {
+      const p = projectById(st.id);
+      const ctx = { district: projectDistrict(p), citizenId: null, project: st.id };
+      if (st.stage === 1) s.storyQueue = [...s.storyQueue, { id: siteCardFor(s), at: s.monthIndex, ctx }];
+      else s.siteEvents.push({ type: 'topping', project: st.id });
+    }
+    s.siteEvents.push(...sites.finished.map((id) => ({ type: 'opening', project: id })));
+    if (!this.startSiteEvent()) {
+      const protest = rollSiteProtest(s);
+      if (protest) this.startMapEvent('siteProtest', { project: protest });
+    }
     if (report.events.some((e) => e.tiles.length)) this.afterTilesChanged();
     if (report.wishNews.length) this.emit('wishes', {});
     this.refreshUnrest();
@@ -279,8 +301,8 @@ export class Game extends Emitter {
       this.emit('krpan', { phase: 'start' });
     }
 
-    // A yearly event (Christmas fair, summer festival) comes early in its month.
-    if (dueYearlyEvent(s)) s.dilemmaTimer = Math.min(s.dilemmaTimer, 0.3);
+    // A yearly event (Christmas fair, summer festival) or the next step of a story comes early in its month.
+    if (dueYearlyEvent(s) || dueStoryStep(s)) s.dilemmaTimer = Math.min(s.dilemmaTimer, 0.3);
     // Greedy mayors may get a visit from the anti-corruption commission.
     if (checkKpk(s)) {
       s.dilemmaTimer = Math.min(s.dilemmaTimer, 0.15);
@@ -293,6 +315,8 @@ export class Game extends Emitter {
       this.emit('news', `Začela se je volilna kampanja. Proti županu kandidira ${opponent}.`);
       this.emit('campaign', { opponent });
     }
+    // Building sites grow every month (render/projects.js).
+    if ((s.projects || []).some((r) => r.phase === 'building')) this.emit('projects', {});
     this.emit('state');
     this.emit('month', report);
     if (cal.electionDue) this.holdElection();
@@ -304,6 +328,11 @@ export class Game extends Emitter {
         `Po ${s.riotMonths} mesecih neredov je mestni svet izglasoval nezaupnico županu. Razpisane so predčasne volitve!`,
       );
       this.holdElection(true);
+    } else if (forcedAdministration(s)) {
+      // Deep in debt for months: the state takes over the books and the council calls elections.
+      startEarlyElection(s);
+      this.emit('news', DEBT_NEWS.forced.replace('{n}', s.debtMonths));
+      this.holdElection('debt');
     }
     return report;
   }
@@ -419,7 +448,18 @@ export class Game extends Emitter {
     if (!res.ok) return res;
     this.emit('tile', { x: res.x, y: res.y });
     this.emit('news', res.news);
+    if (res.wishNews) this.emit('news', res.wishNews);
     this.afterTilesChanged();
+    this.refreshUnrest();
+    this.emit('state');
+    return res;
+  }
+
+  /** Sends the cleaners to every tagged wall in a district. */
+  cleanGraffiti(district) {
+    const res = cleanGraffiti(this.state, district);
+    if (!res.ok) return res;
+    this.emit('news', res.news);
     this.refreshUnrest();
     this.emit('state');
     return res;
@@ -455,11 +495,48 @@ export class Game extends Emitter {
     this.emit('state');
   }
 
-  /** Test/debug helper: start a specific event now. */
-  startMapEvent(type) {
+  /** Starts the next waiting topping-out or ribbon-cutting if the map is free. Returns the event or null. */
+  startSiteEvent() {
+    const s = this.state;
+    if (s.mapEvent || !s.siteEvents.length) return null;
+    const next = s.siteEvents.shift();
+    return this.startMapEvent(next.type, { project: next.project });
+  }
+
+  /** Overtime annex on a building site. */
+  rushProject(id) {
+    const res = rushProject(this.state, id);
+    if (!res.ok) return res;
+    this.emit('news', res.news);
+    this.emit('projects', { rushed: id });
+    this.refreshUnrest();
+    this.emit('state');
+    return res;
+  }
+
+  /** Night shifts on a building site, on or off. */
+  toggleNightShift(id) {
+    const res = toggleNightShift(this.state, id);
+    if (!res.ok) return res;
+    this.emit('news', res.news);
+    this.emit('projects', { night: id });
+    this.emit('state');
+    return res;
+  }
+
+  /** ⏩ runs only until something happens; then time drops back to normal. */
+  slowDown() {
+    if (this.state.speed > SPEEDS[SPEEDS.length - 2]) this.setSpeed(1);
+  }
+
+  /** Starts a specific event now (also a test/debug helper). */
+  startMapEvent(type, opts = {}) {
     if (this.state.mapEvent) return null;
-    const ev = spawnMapEvent(this.state, type);
-    if (ev) this.emit('mapevent', { phase: 'start', info: describeMapEvent(this.state), type });
+    const ev = spawnMapEvent(this.state, type, opts);
+    if (ev) {
+      this.slowDown();
+      this.emit('mapevent', { phase: 'start', info: describeMapEvent(this.state), type });
+    }
     return ev;
   }
 
@@ -486,8 +563,10 @@ export class Game extends Emitter {
 
   // --- Elections -----------------------------------------------------------
 
+  /** @param {boolean|'debt'} early  true after a vote of no confidence, 'debt' under forced administration */
   holdElection(early = false) {
     const s = this.state;
+    this.slowDown();
     s.election = runElection(s);
     s.election.early = early;
     s.election.canRecount = !s.election.won && canRecount(s);
@@ -605,7 +684,10 @@ export class Game extends Emitter {
       if (s.dilemmaTimer <= 0 && !this.blocked) {
         s.dilemmaTimer = randFloat(CONFIG.dilemmas.minMonths, CONFIG.dilemmas.maxMonths);
         s.dilemma = drawDilemma(s);
-        if (s.dilemma) this.emit('dilemma', this.presentDilemma());
+        if (s.dilemma) {
+          this.slowDown();
+          this.emit('dilemma', this.presentDilemma());
+        }
       }
 
       // Scaffolding comes down; ribbons wait for the mayor.
@@ -621,11 +703,17 @@ export class Game extends Emitter {
       if (s.mapEvent) {
         const res = advanceMapEvent(s, months);
         if (res) this.finishMapEvent(res);
+      } else if (s.siteEvents.length && !this.blocked) {
+        // A party or a ribbon waiting for the mayor comes before any random event.
+        this.startSiteEvent();
       } else {
         s.mapEventTimer -= months;
         if (s.mapEventTimer <= 0 && !this.blocked) {
           s.mapEventTimer = nextMapEventDelay();
-          if (spawnMapEvent(s)) this.emit('mapevent', { phase: 'start', info: describeMapEvent(s), type: s.mapEvent.type });
+          if (spawnMapEvent(s)) {
+            this.slowDown();
+            this.emit('mapevent', { phase: 'start', info: describeMapEvent(s), type: s.mapEvent.type });
+          }
         }
       }
 

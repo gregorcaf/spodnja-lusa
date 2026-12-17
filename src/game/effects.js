@@ -9,8 +9,10 @@
 //   destroy: { type, count }                removes buildings of that type (in ctx.district if set)
 //   build: { type }                         builds one on free meadow (in ctx.district if set)
 //   modifier: { key, label, months, monthlyBudget?, blockLever? }   lasting effect
+//   fans: months                            the fans are restless (more graffiti) for that long
+//   projectDelay, projectBoost: months      the building site in ctx.project takes longer / shorter
 //
-// ctx = { district: 0..3 | null, citizenId: number | null }
+// ctx = { district, citizenId, project? }
 
 import { DISTRICTS, W, H, idx, districtOf, isOwned, BUILDABLE, rubbleTile } from './map.js';
 import { roadNetwork, hasRoadAccess } from './roads.js';
@@ -49,6 +51,10 @@ export function applyEffect(state, eff, ctx = {}) {
     if (t) tiles.push(t);
   }
   if (eff.modifier) addModifier(state, eff.modifier);
+  if (eff.fans) state.fansRestless = Math.max(state.fansRestless || 0, eff.fans);
+  const site = ctx.project && (state.projects || []).find((r) => r.id === ctx.project && r.phase === 'building');
+  if (site && eff.projectDelay) site.left += eff.projectDelay;
+  if (site && eff.projectBoost) site.left = Math.max(0.5, site.left - eff.projectBoost);
   return { tiles };
 }
 
@@ -111,6 +117,8 @@ export function describeEffect(eff, ctx = {}, state = null) {
   if (eff.othersEnvy) out.push(`${formatSigned(eff.othersEnvy)} fovšija drugod`);
   if (eff.citizenHappy) out.push(`${formatSigned(eff.citizenHappy)} sreča (${who})`);
   if (eff.citizenEnvy) out.push(`${formatSigned(eff.citizenEnvy)} fovšija (${who})`);
+  if (eff.projectDelay) out.push(`+${eff.projectDelay} mes. gradnje`);
+  if (eff.projectBoost) out.push(`−${eff.projectBoost} mes. gradnje`);
   if (eff.build) out.push(`gradnja: ${BUILDINGS[eff.build.type].short}${d ? ` ${d.loc}` : ''}`);
   if (eff.destroy) out.push(`izguba: ${BUILDINGS[eff.destroy.type].short}`);
   if (eff.modifier) {

@@ -37,6 +37,7 @@ export const LANDMARKS = [
   { id: 'zale', name: 'Žale', lat: 46.0705, lon: 14.5245, footprint: [200, 200] },
   { id: 'cankarjev', name: 'Cankarjev dom', lat: 46.0508, lon: 14.4985, footprint: [100, 80] },
   { id: 'krizanke', name: 'Križanke', lat: 46.0474, lon: 14.5021, footprint: [60, 60] },
+  { id: 'metelkova', name: 'Metelkova', lat: 46.0567, lon: 14.5180, footprint: [120, 90], model: true },
 ];
 
 /** Redevelopment sites: free land the mayor can build on (drawn as a fenced wasteland); metres. */

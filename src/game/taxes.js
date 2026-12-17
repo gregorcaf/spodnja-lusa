@@ -5,6 +5,7 @@ import { CONFIG } from '../config.js';
 import { clampCitizen } from './citizens.js';
 import { TAX_NEWS } from './texts.js';
 import { pick, formatEuro } from './util.js';
+import { traitsOf } from './districts.js';
 
 export function taxRate(state) {
   return state.taxRate ?? CONFIG.taxes.start;
@@ -41,7 +42,7 @@ export function applyMonthlyTax(state) {
   const happy = taxHappiness(rate);
   const veryHigh = taxLevel(rate) === 'veryHigh';
   for (const c of state.citizens) {
-    c.happy += happy;
+    c.happy += happy * traitsOf(c.home).tax; // some districts feel the tax more
     if (veryHigh) c.envy += CONFIG.taxes.veryHighEnvy;
     clampCitizen(c);
   }
