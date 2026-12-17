@@ -1,232 +1,284 @@
-// Static world: ground, district tints and borders, tile objects, decorative trees,
-// and the plots around the municipality (forest + a "for sale" sign until bought).
+// The world: the terrain (hills, ground colours), the real city drawn from geometry (geoLayer.js,
+// loaded in the background), hand-made landmarks, the hills around the map, and on top of it
+// everything the mayor builds, drawn on the game's tiles.
+//
+// The game grid itself stays invisible: the city that is already there is the real geometry.
+// Tiles that can change (meadows, redevelopment sites, new roads and buildings) are drawn in small
+// chunks merged per material and rebuilt when one of their tiles changes.
 
 import * as THREE from 'three';
-import { SIZE, CORE_SIZE, PLOT_SIZE, PLOTS, idx } from '../game/map.js';
-import { createModel, material, tree, createScaffolding, createRibbon, createSaleSign, createPavement } from './models.js';
-import { isWalkable, inBounds, isOwned } from '../game/map.js';
-import { meadowDecor, hillChapel, pond, vineyardHill, farmMeadow, backdrop } from './scenery.js';
+import { W, H, idx, inBounds, isWalkable, districtOf, heightAt, LANDMARKS } from '../game/map.js';
+import { createModel, vertexMaterial, createScaffolding, createRibbon, createPavement } from './models.js';
+import { meadowDecor, mountainRange, tileHash } from './scenery.js';
+import { brownfieldTile } from './city.js';
+import { createLandmark, LANDMARK_SCALE } from './landmarks.js';
+import { loadGeo, buildGeoLayer } from './geoLayer.js';
+import { buildProjectLayer } from './projects.js';
 import { mergeByMaterial } from './merge.js';
-import { tileToWorld } from './coords.js';
+import { tileToWorld, groundAt } from './coords.js';
 
-const DISTRICT_TINTS = ['#8cc063', '#84b85c', '#93c469', '#89b65f'];
-const DISTRICT_SNOW = ['#eef3f6', '#e9eff3', '#f1f5f7', '#ebf0f4'];
-const DISTRICT_AUTUMN = ['#a8b45a', '#a0ad55', '#adb862', '#a5b05b'];
-const DISTRICT_SUMMER = ['#93c45c', '#8bbd55', '#9bc962', '#90bb58'];
-const HAMLET_TINT = { color: '#91c468', snow: '#eef2f5', autumn: '#aab65c', summer: '#97c75e' };
+const DYNAMIC_CHUNK = 16;
+const GEO_URL = `${import.meta.env?.BASE_URL ?? './'}maps/ljubljana.geo.json`;
 
-const LINE = new THREE.LineBasicMaterial({ color: '#000000', transparent: true, opacity: 0.08 });
-const FRAME = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35 });
+/** Ground colour per tile type (blended between neighbours, so no tile edges show). */
+const GROUND = {
+  grass: '#9cc66b',
+  outside: '#8fbb60',
+  urban: '#d8d1c3',
+  road: '#cfc8ba',
+  bridge: '#cfc8ba',
+  rail: '#c9c1b2',
+  landmark: '#d8d1c3',
+  park: '#8cc363',
+  forest: '#6d9c4e',
+  brownfield: '#b9a888',
+  water: '#c9c1b2',
+};
+const TERRAIN = vertexMaterial('#eef2f5', { autumn: '#efe0b0', summer: '#f4f8ea' });
+const OUTSIDE = vertexMaterial('#e3eaee', { autumn: '#efe0b0' });
 
-/** World x/z of a tile corner (tile coordinates may be fractional). */
-const wx = (x) => x - SIZE / 2;
+/** Things the tile layer draws: only what can change. The rest is the real geometry. */
+const DRAWN = new Set(['grass', 'brownfield', 'road', 'roundabout']);
 
 export class World {
   constructor(scene, state) {
     this.scene = scene;
     this.state = state;
-    this.tileObjects = new Array(SIZE * SIZE).fill(null);
-    this.rng = mulberry32(7);
-
     this.root = new THREE.Group();
     scene.add(this.root);
 
-    this.buildGround();
-    this.buildBorders();
-    // Static scenery: built piece by piece, then baked into a few meshes (see merge.js).
-    this.scenery = new THREE.Group();
-    this.buildLandmarks();
-    this.buildOuterTrees();
-    this.scenery.add(backdrop(this.rng));
-    this.root.add(mergeByMaterial(this.scenery));
-    this.scenery = null;
-    this.plotGroups = new Map(); // plot id -> { forSale, owned }
-    this.refreshPlots();
-    this.tilesGroup = new THREE.Group();
-    this.root.add(this.tilesGroup);
-    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) this.updateTile(x, y);
-  }
+    this.terrain = this.buildTerrain();
+    this.root.add(this.terrain);
+    this.root.add(mergeByMaterial(mountainRange()));
+    this.root.add(this.buildLandmarks());
 
-  buildGround() {
-    const outer = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), material('#6f9e4c', '#e3eaee', {}, { autumn: '#8f9a4a', summer: '#76a64a' }));
-    outer.rotation.x = -Math.PI / 2;
-    outer.position.y = -0.02;
-    outer.receiveShadow = true;
-    this.root.add(outer);
-
-    // One plate per original quarter, subtly tinted so the borders read without shouting.
-    const q = CORE_SIZE / 2;
-    for (let d = 0; d < 4; d++) {
-      const plate = new THREE.Mesh(
-        new THREE.BoxGeometry(q, 0.1, q),
-        material(DISTRICT_TINTS[d], DISTRICT_SNOW[d], {}, { autumn: DISTRICT_AUTUMN[d], summer: DISTRICT_SUMMER[d] }),
-      );
-      plate.position.set((d % 2 === 0 ? -1 : 1) * (q / 2), -0.05, (d < 2 ? -1 : 1) * (q / 2));
-      plate.receiveShadow = true;
-      this.root.add(plate);
+    this.dynamic = new Map(); // chunk key -> merged group
+    this.dirty = new Set();
+    for (let cy = 0; cy < H; cy += DYNAMIC_CHUNK) {
+      for (let cx = 0; cx < W; cx += DYNAMIC_CHUNK) this.dirty.add(`${cx},${cy}`);
     }
-    this.root.add(gridLines(-CORE_SIZE / 2, -CORE_SIZE / 2, CORE_SIZE));
+    this.flush();
+    this.syncProjects();
+
+    // The real city arrives a moment later (a few MB of geometry).
+    this.ready = loadGeo(GEO_URL)
+      .then((geo) => {
+        this.geoData = geo;
+        this.geo = buildGeoLayer(geo);
+        this.root.add(this.geo);
+        this.syncProjects(); // street projects need the streets
+      })
+      .catch((e) => console.error('Map geometry failed to load', e));
   }
 
-  buildBorders() {
-    // Dashed lines along the borders of the four quarters (down the middle of the main roads).
-    const h = CORE_SIZE / 2;
-    const geo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0.05, -h),
-      new THREE.Vector3(0, 0.05, h),
-      new THREE.Vector3(-h, 0.05, 0),
-      new THREE.Vector3(h, 0.05, 0),
-    ]);
-    const lines = new THREE.LineSegments(
-      geo,
-      new THREE.LineDashedMaterial({ color: '#ffffff', dashSize: 0.3, gapSize: 0.22, transparent: true, opacity: 0.75 }),
-    );
-    lines.computeLineDistances();
-    this.root.add(lines);
-    this.root.add(frame(-h, -h, CORE_SIZE));
-  }
-
-  /** One landmark in each forest corner (they can't be built on): decoration only. */
-  buildLandmarks() {
-    const c = (CORE_SIZE + PLOT_SIZE) / 2; // corner centres sit at ±12 in world units
-    this.landmarks = [
-      { obj: hillChapel(), x: -c, z: -c, clear: 3 },
-      { obj: pond(), x: c, z: -c, clear: 2.4 },
-      { obj: vineyardHill(), x: -c, z: c, clear: 2.8 },
-      { obj: farmMeadow(), x: c, z: c, clear: 2.2 },
-    ];
-    for (const l of this.landmarks) {
-      l.obj.position.set(l.x, 0, l.z);
-      this.scenery.add(l.obj);
-    }
-  }
-
-  /** Forest around the whole map and in the four outer corners (around their landmarks). */
-  buildOuterTrees() {
-    const edge = SIZE / 2;
-    for (let i = 0; i < 260; i++) {
-      const x = (this.rng() * 2 - 1) * 24;
-      const z = (this.rng() * 2 - 1) * 24;
-      const inMap = Math.abs(x) < edge + 0.4 && Math.abs(z) < edge + 0.4;
-      const inCorner = Math.abs(x) > CORE_SIZE / 2 + 0.5 && Math.abs(z) > CORE_SIZE / 2 + 0.5 && inMap;
-      if (inMap && !inCorner) continue;
-      if (this.landmarks.some((l) => Math.hypot(x - l.x, z - l.z) < l.clear)) continue;
-      this.scenery.add(this.placeTree(x, z, i));
-    }
-  }
-
-  placeTree(x, z, i) {
-    const t = tree(0.8 + this.rng() * 0.8, i);
-    t.position.set(x, 0, z);
-    t.rotation.y = this.rng() * Math.PI;
-    return t;
-  }
-
-  /** Plots for sale: forest and a sign. Bought plots: a tinted meadow with a grid. */
-  refreshPlots() {
-    const owned = new Set(this.state.hamlets || []);
-    for (const plot of PLOTS) {
-      let g = this.plotGroups.get(plot.id);
-      if (!g) {
-        g = { forSale: this.buildForSale(plot), owned: null };
-        this.root.add(g.forSale);
-        this.plotGroups.set(plot.id, g);
+  /** Terrain: a smooth height field over the tile corners, coloured by what lies on the tiles. */
+  buildTerrain() {
+    const color = new THREE.Color();
+    const tileColor = (x, y) => {
+      if (!inBounds(x, y)) return null;
+      const t = this.state.grid[idx(x, y)].type;
+      return GROUND[t === 'grass' && districtOf(x, y) < 0 ? 'outside' : t] || GROUND.urban;
+    };
+    // Corner (cx, cy) is shared by tiles (cx−1..cx, cy−1..cy).
+    const cornerH = (cx, cy) => groundAt(cx - 0.5, cy - 0.5);
+    const cornerColor = (cx, cy) => {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let n = 0;
+      for (const [x, y] of [[cx - 1, cy - 1], [cx, cy - 1], [cx - 1, cy], [cx, cy]]) {
+        const hex = tileColor(x, y);
+        if (!hex) continue;
+        color.set(hex);
+        r += color.r;
+        g += color.g;
+        b += color.b;
+        n += 1;
       }
-      const isOwned = owned.has(plot.id);
-      g.forSale.visible = !isOwned;
-      if (isOwned && !g.owned) {
-        g.owned = this.buildOwnedPlot(plot);
-        this.root.add(g.owned);
-        // The new hamlet's meadows get their decoration.
-        if (this.tilesGroup) {
-          for (let y = plot.y; y < plot.y + PLOT_SIZE; y++) for (let x = plot.x; x < plot.x + PLOT_SIZE; x++) this.updateTile(x, y);
+      return [r / n, g / n, b / n];
+    };
+    const pos = [];
+    const col = [];
+    const x0 = -W / 2;
+    const z0 = -H / 2;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const c = [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]];
+        const v = c.map(([cx, cy]) => [x0 + cx, cornerH(cx, cy), z0 + cy]);
+        const k = c.map(([cx, cy]) => cornerColor(cx, cy));
+        for (const i of [0, 2, 1, 1, 2, 3]) {
+          pos.push(...v[i]);
+          col.push(...k[i]);
         }
       }
     }
-  }
-
-  buildForSale(plot) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
     const g = new THREE.Group();
-    // Trees everywhere except along the future roads, so the layout is already hinted at.
-    const roads = new Set(plot.roads.map(([x, y]) => `${x},${y}`));
-    for (let y = plot.y; y < plot.y + PLOT_SIZE; y++) {
-      for (let x = plot.x; x < plot.x + PLOT_SIZE; x++) {
-        if (roads.has(`${x},${y}`) || this.rng() > 0.45) continue;
-        const p = tileToWorld(x, y);
-        g.add(this.placeTree(p.x + (this.rng() - 0.5) * 0.6, p.z + (this.rng() - 0.5) * 0.6, x * 31 + y));
-      }
-    }
-    const sign = createSaleSign();
-    const c = tileToWorld(plot.x + 3.5, plot.y + 3.5);
-    sign.position.set(c.x, 0, c.z);
-    g.add(sign);
-    return mergeByMaterial(g);
-  }
+    const mesh = new THREE.Mesh(geo, TERRAIN);
+    mesh.receiveShadow = true;
+    g.add(mesh);
 
-  buildOwnedPlot(plot) {
-    const g = new THREE.Group();
-    const plate = new THREE.Mesh(
-      new THREE.BoxGeometry(PLOT_SIZE, 0.1, PLOT_SIZE),
-      material(HAMLET_TINT.color, HAMLET_TINT.snow, {}, { autumn: HAMLET_TINT.autumn, summer: HAMLET_TINT.summer }),
-    );
-    plate.position.set(wx(plot.x) + PLOT_SIZE / 2, -0.05, wx(plot.y) + PLOT_SIZE / 2);
-    plate.receiveShadow = true;
-    g.add(plate, gridLines(wx(plot.x), wx(plot.y), PLOT_SIZE), frame(wx(plot.x), wx(plot.y), PLOT_SIZE));
+    // The land around the map: a frame with a hole where the map is.
+    const frame = new THREE.Shape();
+    const R = 120;
+    frame.moveTo(-W / 2 - R, -H / 2 - R);
+    frame.lineTo(W / 2 + R, -H / 2 - R);
+    frame.lineTo(W / 2 + R, H / 2 + R);
+    frame.lineTo(-W / 2 - R, H / 2 + R);
+    const hole = new THREE.Path();
+    hole.moveTo(-W / 2, -H / 2);
+    hole.lineTo(-W / 2, H / 2);
+    hole.lineTo(W / 2, H / 2);
+    hole.lineTo(W / 2, -H / 2);
+    frame.holes.push(hole);
+    const fg = new THREE.ShapeGeometry(frame);
+    color.set(GROUND.outside);
+    fg.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: fg.attributes.position.count }, () => color.toArray()).flat(), 3));
+    const outer = new THREE.Mesh(fg, OUTSIDE);
+    outer.rotation.x = -Math.PI / 2; // facing up (the frame is symmetric, so −z is fine)
+    outer.position.y = -0.02;
+    outer.receiveShadow = true;
+    g.add(outer);
     return g;
   }
 
+  /** Redraws the building sites, finished projects and street overlays. */
+  syncProjects() {
+    if (this.projectLayer) {
+      this.root.remove(this.projectLayer);
+      this.projectLayer.traverse((o) => o.isMesh && o.geometry.dispose());
+    }
+    this.projectLayer = buildProjectLayer(this.state, this.geoData);
+    this.root.add(this.projectLayer);
+  }
+
+  /** Meshes for the terrain (picking raycasts against them). */
+  get pickables() {
+    return this.terrain.children;
+  }
+
+  /** The hand-made landmarks at their real places (the others are drawn from their real outlines). */
+  buildLandmarks() {
+    const g = new THREE.Group();
+    for (const l of LANDMARKS) {
+      if (!l.model) continue;
+      const obj = createLandmark(l.id);
+      if (!obj) continue;
+      // cx/cy: the real centre in continuous tile coordinates (tile centres sit at +0.5).
+      obj.position.copy(tileToWorld(l.cx - 0.5, l.cy - 0.5));
+      obj.scale.multiplyScalar(LANDMARK_SCALE[l.id] || 1);
+      if (l.bridge) {
+        obj.position.y = 0.03;
+        obj.rotation.y = this.bridgeAngle(l);
+      }
+      g.add(obj);
+    }
+    return mergeByMaterial(g);
+  }
+
+  /** Bridges span the river: across the direction the water tiles around them run. */
+  bridgeAngle(l) {
+    const water = (x, y) => inBounds(x, y) && ['water', 'bridge'].includes(this.state.grid[idx(x, y)].type);
+    const ns = water(l.x, l.y - 1) || water(l.x, l.y + 1);
+    const ew = water(l.x - 1, l.y) || water(l.x + 1, l.y);
+    // Models run along z: a river flowing east–west needs the bridge along z (angle 0).
+    return ns && !ew ? Math.PI / 2 : 0;
+  }
+
+  /** One chunk of changeable tiles, merged into one mesh per material. */
+  buildChunk(cx, cy, size) {
+    const g = new THREE.Group();
+    for (let y = cy; y < Math.min(H, cy + size); y++) {
+      for (let x = cx; x < Math.min(W, cx + size); x++) {
+        const t = this.state.grid[idx(x, y)];
+        if (t.street && t.type !== 'roundabout') continue; // the real street is drawn already
+        if (!DRAWN.has(t.type) && !t.build && !isBuilding(t.type)) continue;
+        const obj = this.tileObject(x, y, t);
+        if (!obj) continue;
+        obj.position.add(tileToWorld(x, y));
+        g.add(obj);
+      }
+    }
+    return mergeByMaterial(g);
+  }
+
+  /** The model for one tile, centred at its origin (null = nothing to draw). */
+  tileObject(x, y, tile) {
+    switch (tile.type) {
+      case 'brownfield':
+        return brownfieldTile(x, y);
+      case 'grass':
+        // Some meadows inside the city get a little life (orchards, flowers …); not all, or the
+        // whole map gets busy when zoomed out.
+        return districtOf(x, y) >= 0 && heightAt(x, y) < 0.3 && tileHash(x, y, 11) < 0.35 ? meadowDecor(x, y, this.nearRoad(x, y)) : null;
+      default: {
+        let obj = createModel(tile.type, tile.variant, tile.upgrades || []);
+        if (!obj) return null;
+        if (isWalkable(tile.type) && !tile.street) obj.add(this.pavementFor(x, y));
+        if (tile.build) {
+          // Under construction: scaffolding around it. Finished but not opened: a ribbon in front.
+          const wrap = new THREE.Group();
+          wrap.add(obj);
+          wrap.add(tile.build.phase === 'construction' ? createScaffolding(tile.type === 'house' ? 0.7 : tile.type === 'tower' ? 1.6 : 0.85) : createRibbon());
+          obj = wrap;
+        }
+        return obj;
+      }
+    }
+  }
+
+  isRoad(x, y) {
+    return inBounds(x, y) && isWalkable(this.state.grid[idx(x, y)].type);
+  }
+
+  /** A tile changed: its chunk (and a neighbour's, for pavements on the border) gets rebuilt. */
+  updateAround(x, y) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (!inBounds(nx, ny)) continue;
+        this.dirty.add(`${nx - (nx % DYNAMIC_CHUNK)},${ny - (ny % DYNAMIC_CHUNK)}`);
+      }
+    }
+  }
+
   updateTile(x, y) {
-    const i = idx(x, y);
-    const old = this.tileObjects[i];
-    if (old) this.tilesGroup.remove(old);
-    const tile = this.state.grid[i];
-    let obj = createModel(tile.type, tile.variant, tile.upgrades || []);
-    // A road and its pavements are baked into a couple of meshes (fewer draw calls).
-    if (obj && isWalkable(tile.type)) {
-      obj.add(this.pavementFor(x, y));
-      if (tile.type === 'road') obj = mergeByMaterial(obj);
+    this.updateAround(x, y);
+  }
+
+  /** Rebuilds the chunks that changed (called every frame; usually nothing to do). */
+  flush() {
+    for (const key of this.dirty) {
+      const [cx, cy] = key.split(',').map(Number);
+      const old = this.dynamic.get(key);
+      if (old) {
+        this.root.remove(old);
+        old.traverse((o) => o.isMesh && o.geometry.dispose());
+      }
+      const chunk = this.buildChunk(cx, cy, DYNAMIC_CHUNK);
+      this.root.add(chunk);
+      this.dynamic.set(key, chunk);
     }
-    // Empty meadows of the municipality: fruit trees, fields, haystacks … (gone once built on).
-    if (!obj && tile.type === 'grass' && isOwned(this.state, x, y)) {
-      const decor = meadowDecor(x, y, this.nearRoad(x, y));
-      if (decor) obj = mergeByMaterial(decor);
-    }
-    if (obj && tile.build) {
-      // Under construction: scaffolding around it. Finished but not opened: a ribbon in front.
-      const wrap = new THREE.Group();
-      wrap.add(obj);
-      wrap.add(tile.build.phase === 'construction' ? createScaffolding(tile.type === 'house' ? 0.7 : tile.type === 'tower' ? 1.6 : 0.85) : createRibbon());
-      obj = wrap;
-    }
-    if (obj) {
-      tileToWorld(x, y, obj.position);
-      this.tilesGroup.add(obj);
-    }
-    this.tileObjects[i] = obj;
+    this.dirty.clear();
   }
 }
 
-/** Pavements depend on the neighbours, so a changed tile also redraws the roads around it. */
-World.prototype.updateAround = function updateAround(x, y) {
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const nx = x + dx;
-      const ny = y + dy;
-      // Roads redraw their pavements; meadows next to a new road keep only low decoration.
-      const t = inBounds(nx, ny) && this.state.grid[idx(nx, ny)].type;
-      if (t && ((dx === 0 && dy === 0) || isWalkable(t) || t === 'grass')) this.updateTile(nx, ny);
-    }
-  }
-};
+/** Everything the mayor can build (and the roundabout on a street). */
+function isBuilding(type) {
+  return !['grass', 'brownfield', 'road', 'bridge', 'water', 'park', 'forest', 'urban', 'rail', 'landmark'].includes(type);
+}
 
 World.prototype.nearRoad = function nearRoad(x, y) {
-  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inBounds(x + dx, y + dy) && isWalkable(this.state.grid[idx(x + dx, y + dy)].type));
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => this.isRoad(x + dx, y + dy));
 };
 
-/** Strips on every side that doesn't continue as road, plus the inner corners of junctions. */
+/** Pavements of a road the mayor built: strips on every side that doesn't continue as road. */
 World.prototype.pavementFor = function pavementFor(x, y) {
-  // Beyond the map edge the road just continues (no kerb across it).
-  const road = (dx, dy) => !inBounds(x + dx, y + dy) || isWalkable(this.state.grid[idx(x + dx, y + dy)].type);
+  const road = (dx, dy) => !inBounds(x + dx, y + dy) || this.isRoad(x + dx, y + dy);
   const edges = { n: !road(0, -1), s: !road(0, 1), w: !road(-1, 0), e: !road(1, 0) };
   const corners = [];
   for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -234,37 +286,3 @@ World.prototype.pavementFor = function pavementFor(x, y) {
   }
   return createPavement(edges, corners);
 };
-
-/** Faint tile grid over a square area (world coordinates of its corner). */
-function gridLines(x0, z0, size) {
-  const pts = [];
-  for (let i = 0; i <= size; i++) {
-    pts.push(x0 + i, 0.003, z0, x0 + i, 0.003, z0 + size, x0, 0.003, z0 + i, x0 + size, 0.003, z0 + i);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  return new THREE.LineSegments(geo, LINE);
-}
-
-function frame(x0, z0, size) {
-  return new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(x0, 0.01, z0),
-      new THREE.Vector3(x0 + size, 0.01, z0),
-      new THREE.Vector3(x0 + size, 0.01, z0 + size),
-      new THREE.Vector3(x0, 0.01, z0 + size),
-    ]),
-    FRAME,
-  );
-}
-
-/** Small deterministic PRNG so decorative trees don't jump between reloads. */
-function mulberry32(seed) {
-  return () => {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}

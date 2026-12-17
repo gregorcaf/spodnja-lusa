@@ -4,7 +4,7 @@ import './ui/styles.css';
 import { CONFIG } from './config.js';
 import { Game } from './game/game.js';
 import { MapView } from './render/scene.js';
-import { DISTRICTS, districtOf, idx, plotAt, isOwned } from './game/map.js';
+import { DISTRICTS, districtOf, idx } from './game/map.js';
 import { TOOL_INFO, NO_ROAD, BUILD_ERRORS } from './game/texts.js';
 import { createTopbar } from './ui/topbar.js';
 import { createSidebar } from './ui/sidebar.js';
@@ -19,17 +19,17 @@ import { showDilemma } from './ui/dilemmaCard.js';
 import { showElection, showGameOver } from './ui/election.js';
 import { createWishPanel } from './ui/wishPanel.js';
 import { createCampaignPanel } from './ui/campaignPanel.js';
-import { loadGame, saveGame, clearSave, describeSave } from './game/save.js';
+import { loadGame, saveGame, clearSave, describeSave, hasOutdatedSave } from './game/save.js';
 import { MONTHS } from './game/texts.js';
 import { openModal } from './ui/modal.js';
+import { openProjects, openServices } from './ui/projectsPanel.js';
 import { createBuildingPanel } from './ui/buildingPanel.js';
-import { hamletPrice, checkHamlet } from './game/hamlets.js';
 import { NEEDS_ROAD, hasRoadAccess, roadPath } from './game/roads.js';
 import { formatEuro } from './game/util.js';
 import { seasonOf } from './game/seasons.js';
 import { startTutorial, tutorialActive } from './ui/tutorial.js';
 import { EGGS } from './game/eastereggs.js';
-import { withMunicipality, municipalityTitle, randomName, cleanName, MAX_NAME_LENGTH } from './game/municipality.js';
+import { withMunicipality, municipalityTitle } from './game/municipality.js';
 
 // A saved game continues where it stopped (paused until the player confirms).
 const storage = (() => {
@@ -39,6 +39,9 @@ const storage = (() => {
     return null;
   }
 })();
+// A save from the old village version can't be continued: start Ljubljana fresh and say so.
+const outdatedSave = storage ? hasOutdatedSave(storage) : false;
+if (outdatedSave) clearSave(storage);
 const saved = storage ? loadGame(storage) : null;
 const game = new Game(saved && !saved.over ? saved : null);
 const view = new MapView(document.getElementById('map'), game);
@@ -55,7 +58,7 @@ window.addEventListener('keydown', unlockSfx);
 const LEVER_SOUNDS = { cousin: 'coin', praise: 'paper', neighbor: 'paper', snow: 'chime', party: 'fanfare', media: 'shush', minister: 'clink', holiday: 'fanfare', contest: 'bell', assembly: 'paper' };
 const ticker = new NewsTicker(document.getElementById('news'), {
   season: () => seasonOf(game.state.month),
-  format: (text) => withMunicipality(text, game.state), // local news can name the municipality
+  format: (text) => withMunicipality(text), // local news can name the city
 });
 // ---------------------------------------------------------------------------
 // The mayor in person: he walks to people, events and ribbons before acting.
@@ -105,16 +108,16 @@ function sendMayorToKrpan() {
   );
 }
 
-// --- Easter eggs: the church bells and the local wine --------------------------------
-let churchClicks = 0;
-let lastChurchClick = 0;
+// --- Easter eggs: the cathedral bells and the local wine -----------------------------
+let bellClicks = 0;
+let lastBellClick = 0;
 const now = () => performance.now();
 
-function ringChurchBells(tile) {
+function ringCathedralBells(tile) {
   game.ringBells();
   for (let i = 0; i < 6; i++) setTimeout(() => sfx.play('bell'), i * 650);
   view.labels.emote('🔔', () => view.tileWorld(tile.x, tile.y), 4);
-  toast('🔔 Mežnar je zvonil ob napačni uri. Pol vasi gre k maši, pol na kosilo.', 'info', 5000);
+  toast('🔔 Stolnica je zvonila ob napačni uri. Pol mesta gre k maši, pol na kosilo.', 'info', 5000);
 }
 
 // Typing »cviček« anywhere (without the háček works too) pours a round for everyone.
@@ -130,14 +133,15 @@ document.addEventListener('keydown', (e) => {
   sfx.play('clink');
 });
 
-function sendMayorToEvent() {
-  view.mayor.approach(
-    () => view.eventWorld(),
-    () => {
-      if (game.state.mapEvent) game.clickMapEvent();
-    },
-    () => {},
-  );
+/** The city is too big to walk across: a click on the event deals with it at once. */
+function handleEvent() {
+  if (game.state.mapEvent) game.clickMapEvent();
+}
+
+/** Moves the view to the live event (from its banner). */
+function showEvent() {
+  const p = view.eventWorld();
+  if (p) view.controls.lookAt(p, Math.max(view.camera.zoom, 1.6));
 }
 
 const shake = (id) => game.shakeHands(id);
@@ -164,7 +168,16 @@ let tool = null;
 let hover = null;
 let paint = null; // { start, end } while a road is being dragged
 
+/** What came of starting a project or ordering a service: a toast and a sound. */
+function onBuildResult(res) {
+  if (!res.ok) return toast(res.reason, 'error');
+  toast(res.news, 'good', 6000);
+  sfx.play('fanfare');
+}
+
 const sidebar = createSidebar(document.getElementById('sidebar'), game, {
+  onProjects: () => openProjects(game, { onResult: onBuildResult }),
+  onServices: () => openServices(game, { onResult: onBuildResult }),
   onToolChange(t) {
     tool = t;
     // Roads are drawn by dragging; every other tool keeps left-drag for panning.
@@ -260,10 +273,10 @@ game.on('ribbon', (r) => {
 });
 
 // Live map events: announce, then report how it ended.
-const EVENT_SOUNDS = { bear: 'growl', tractor: 'tractor', wedding: 'fanfare', fire: 'fire', journalist: 'camera' };
+const EVENT_SOUNDS = { bear: 'growl', tractor: 'tractor', wedding: 'fanfare', fire: 'fire', journalist: 'camera', tourists: 'camera', pothole: 'error', protest: 'alert', scooters: 'paper', film: 'camera', roadworks: 'tractor' };
 game.on('mapevent', (e) => {
   if (e.phase === 'start') {
-    toast(`${e.info.icon} ${e.info.announce}`, 'info', 5000);
+    toast(`${e.info.icon} ${e.info.announce} 👉`, 'info', 9000, { onClick: showEvent });
     sfx.play('alert');
     setTimeout(() => sfx.play(EVENT_SOUNDS[e.type]), 250);
   } else {
@@ -394,20 +407,6 @@ function renderHover() {
     hideTooltip('map');
     return;
   }
-  // Land for sale around the municipality.
-  const plot = h.tile && h.citizenId == null && !isOwned(game.state, h.tile.x, h.tile.y) ? plotAt(h.tile.x, h.tile.y) : null;
-  if (plot && !tool) {
-    view.preview.hide();
-    showTooltip(
-      `<div class="tt-title">🏷️ Na prodaj: ${DISTRICTS[plot.id].name}</div>
-       <div class="tt-good">${formatEuro(hamletPrice(game.state))} · nov zaselek s cestami in prvimi prebivalci</div>
-       <div class="tt-muted">Klikni za nakup.</div>`,
-      h.clientX,
-      h.clientY,
-    );
-    return;
-  }
-
   let forecast = null;
   if (tool && h.tile) {
     forecast = game.forecast(tool, h.tile.x, h.tile.y);
@@ -425,7 +424,7 @@ function renderHover() {
       h.clientY,
     );
   } else if (forecast) {
-    const district = DISTRICTS[districtOf(h.tile.x, h.tile.y)]?.name || 'gozd izven občine';
+    const district = DISTRICTS[districtOf(h.tile.x, h.tile.y)]?.name || 'zunaj Ljubljane';
     let html = `<div class="tt-title">${TOOL_INFO[tool].icon} ${TOOL_INFO[tool].name} · ${district}</div>`;
     if (forecast.text) html += `<div class="${forecast.ok ? 'tt-good' : ''}">${escapeHtml(forecast.text)}</div>`;
     if (!forecast.ok && forecast.reason) html += `<div class="tt-bad">${escapeHtml(forecast.reason)}</div>`;
@@ -453,9 +452,9 @@ const buildingPanel = createBuildingPanel(game, {
 view.onClick = ({ tile, citizenId, mapEvent, krpan, point, clientX, clientY }) => {
   // With a menu open on the right, a click on the map just closes it.
   if (sidebar.closeMenu()) return;
-  // Live events take priority over everything else, even an active build tool: the mayor runs there.
+  // Live events take priority over everything else: one click deals with them.
   if (mapEvent && game.state.mapEvent) {
-    sendMayorToEvent();
+    handleEvent();
     return;
   }
   // The rare visitor: the mayor runs after him.
@@ -485,14 +484,6 @@ view.onClick = ({ tile, citizenId, mapEvent, krpan, point, clientX, clientY }) =
     return;
   }
   const t = tile && game.state.grid[idx(tile.x, tile.y)];
-  // Land for sale: offer to buy it.
-  const plot = tile && !isOwned(game.state, tile.x, tile.y) ? plotAt(tile.x, tile.y) : null;
-  if (plot) {
-    popup.close();
-    buildingPanel.close();
-    if (!windowOpen) openHamletPurchase(plot.id);
-    return;
-  }
   // A building waiting for its opening: the mayor goes to cut the ribbon.
   if (t?.build?.phase === 'opening') {
     popup.close();
@@ -500,17 +491,17 @@ view.onClick = ({ tile, citizenId, mapEvent, krpan, point, clientX, clientY }) =
     sendMayorToRibbon(tile.x, tile.y);
     return;
   }
-  // Seven clicks on the church in a row ring the bells (easter egg).
-  if (t?.type === 'church') {
-    churchClicks = now() - lastChurchClick < 1500 ? churchClicks + 1 : 1;
-    lastChurchClick = now();
-    if (churchClicks >= EGGS.bellClicks) {
-      churchClicks = 0;
-      ringChurchBells(tile);
+  // Seven clicks on the Stolnica in a row ring the bells (easter egg).
+  if (t?.landmark === 'stolnica') {
+    bellClicks = now() - lastBellClick < 1500 ? bellClicks + 1 : 1;
+    lastBellClick = now();
+    if (bellClicks >= EGGS.bellClicks) {
+      bellClicks = 0;
+      ringCathedralBells(tile);
     }
-  } else churchClicks = 0;
-  // Any building (church and roundabouts included): open its panel.
-  if (t && t.type !== 'grass' && t.type !== 'road') {
+  } else bellClicks = 0;
+  // Buildings, landmarks and the city's blocks: open their panel.
+  if (t && (t.landmark || !['grass', 'road', 'bridge', 'water', 'brownfield', 'forest', 'park', 'rail'].includes(t.type))) {
     popup.close();
     buildingPanel.open(tile.x, tile.y, clientX, clientY);
     return;
@@ -521,47 +512,6 @@ view.onClick = ({ tile, citizenId, mapEvent, krpan, point, clientX, clientY }) =
   // Meadow or road: the mayor takes a walk.
   if (point) view.mayor.goTo(point);
 };
-
-// ---------------------------------------------------------------------------
-// Buying land: a new hamlet
-
-function openHamletPurchase(plotId) {
-  const d = DISTRICTS[plotId];
-  const check = checkHamlet(game.state, plotId);
-  const price = hamletPrice(game.state);
-  // Think in peace: time (and live events) stop while the window is open.
-  const speedBefore = game.state.speed;
-  game.setSpeed(0);
-  const { el, close: closeModal } = openModal(
-    `<header><div class="kicker">Nakup zemljišča · igra je na pavzi</div><h3>Nov zaselek: ${d.name}</h3></header>
-     <div class="body">
-       <p>Kmet bi prodal njivo in gozd. Pravi, da »samo zato, ker ste vi«.</p>
-       <ul class="hamlet-list">
-         <li>🛣️ ceste do zaselka in skozenj</li>
-         <li>👪 ${CONFIG.hamlets.newCitizens} novi občani se priselijo</li>
-         <li>🏗️ prostor za nove hiše, bloke in vse ostalo</li>
-         <li>😒 ostali konci bodo malce fovšni</li>
-       </ul>
-       ${check.ok ? '' : `<p class="neg-ink">${check.reason}</p>`}
-     </div>
-     <footer class="election-actions">
-       <button id="buy-plot" ${check.ok ? '' : 'disabled'}>Kupi za ${formatEuro(price)}</button>
-       <button id="cancel-plot" class="secondary">Ne zdaj</button>
-     </footer>`,
-  );
-  const close = () => {
-    closeModal();
-    if (speedBefore > 0) game.setSpeed(speedBefore);
-  };
-  el.querySelector('#cancel-plot').addEventListener('click', close);
-  el.querySelector('#buy-plot').addEventListener('click', () => {
-    close();
-    const res = game.buyHamlet(plotId);
-    if (!res.ok) return toast(res.reason, 'error');
-    toast(res.news, 'good', 6000);
-    sfx.play('fanfare');
-  });
-}
 
 // ---------------------------------------------------------------------------
 // Map buttons and keyboard
@@ -681,51 +631,9 @@ if (game.state === saved) {
     window.location.reload();
   });
 } else {
-  // A new game: first the municipality gets its name, then the guided tour (skippable).
-  nameMunicipality(() =>
-    startTutorial(game, { hooks: tutorialHooks, onEnd: () => toast('Dobrodošli, župan! Občani vas imajo radi. Še.', 'good', 5000) }),
-  );
-}
-
-/** »Kako se imenuje vaša občina?« – time stands still until the mayor decides. */
-function nameMunicipality(then) {
-  game.setSpeed(0);
-  let suggestion = randomName();
-  const { el, close } = openModal(
-    `<header><div class="kicker">Nova igra</div><h3>Kako se imenuje vaša občina?</h3></header>
-     <div class="body">
-       <p class="muted">Ime bo v novicah, na volitvah in na tabli ob vstopu v občino.</p>
-       <div class="name-row">
-         <input id="muni-name" type="text" maxlength="${MAX_NAME_LENGTH}" autocomplete="off" spellcheck="false" aria-label="Ime občine" />
-         <button id="muni-dice" class="dice" title="Predlagaj drugo ime">🎲</button>
-       </div>
-     </div>
-     <footer><button id="muni-ok">Ustanovi občino</button></footer>`,
-  );
-  const input = el.querySelector('#muni-name');
-  input.value = suggestion;
-  input.focus();
-  input.select();
-  el.querySelector('#muni-dice').addEventListener('click', () => {
-    suggestion = randomName(input.value);
-    input.value = suggestion;
-    input.focus();
-    input.select();
-  });
-  const confirm = () => {
-    game.setMunicipality(cleanName(input.value) || suggestion);
-    close();
-    game.setSpeed(1);
-    then();
-  };
-  el.querySelector('#muni-ok').addEventListener('click', confirm);
-  input.addEventListener('keydown', (e) => {
-    e.stopPropagation(); // typing a name is not a keyboard shortcut (or the cviček easter egg)
-    if (e.key === 'Enter') {
-      e.preventDefault(); // the same Enter must not also press the tour's first button
-      confirm();
-    }
-  });
+  // A new game: the guided tour first (skippable).
+  if (outdatedSave) toast('Stara igra iz vasi se ne da nadaljevati. Dobrodošli v Ljubljani!', 'info', 7000);
+  startTutorial(game, { hooks: tutorialHooks, onEnd: () => toast('Dobrodošli, župan! Meščani vas imajo radi. Še.', 'good', 5000) });
 }
 
 // The tour can be replayed any time (not over another open window).

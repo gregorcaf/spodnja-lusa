@@ -1,9 +1,9 @@
-// Decoration only (no gameplay): what grows on empty meadows, the landmarks in the four
-// forest corners and the hills and mountains around the map. Everything is deterministic,
-// so the village looks the same after a reload.
+// Decoration only (no gameplay): what grows on empty meadows and the hills and mountains
+// around the map. Everything is deterministic, so the city looks the same after a reload.
 
 import * as THREE from 'three';
 import { material, tree, box, at, gable, cylinder, cone } from './models.js';
+import { W, H } from '../game/map.js';
 
 const SNOW = '#f2f5f8';
 
@@ -133,7 +133,7 @@ export function meadowDecor(x, y, nearRoad) {
   return obj;
 }
 
-// --- Landmarks in the four forest corners ------------------------------------------------
+// --- Hills ---------------------------------------------------------------------------------
 
 /** Height of a hill's surface at distance d from its centre. */
 const hillY = (radius, height, d) => height * Math.sqrt(Math.max(0, 1 - (d / radius) ** 2));
@@ -170,126 +170,56 @@ export function hillChapel() {
   return g;
 }
 
-/** A pond with reeds and a few stones. */
-export function pond() {
+/**
+ * What surrounds Ljubljana: wooded hills to the west (Polhograjci) and south (the edge of the
+ * Barje), Šmarna gora to the north-west, and the snowy Kamnik Alps far to the north.
+ */
+export function mountainRange() {
   const g = new THREE.Group();
-  const water = new THREE.Mesh(new THREE.CircleGeometry(1.6, 18), S.water);
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = 0.02;
-  water.scale.set(1, 0.7, 1);
-  g.add(water);
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const ex = Math.cos(a);
-    const ez = Math.sin(a);
-    if (i % 4 === 0) {
-      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13, 0), S.rock);
-      stone.position.set(ex * 1.68, 0.05, ez * 1.18);
-      g.add(stone);
-    } else if (i % 4 !== 2) {
-      // A clump of reeds on the bank.
-      for (let k = 0; k < 4; k++) {
-        g.add(box(0.03, 0.3 + ((i + k) % 3) * 0.1, 0.03, S.reed, ex * 1.55 + (k - 1.5) * 0.06, 0, ez * 1.05 + ((k * 7) % 3) * 0.04));
-      }
-    }
-  }
-  // Lily pads and two ducks.
-  for (const [x, z] of [[-0.6, 0.2], [-0.4, 0.35], [0.5, -0.3], [0.7, 0.15]]) {
-    const pad = new THREE.Mesh(new THREE.CircleGeometry(0.12, 8), S.lily);
-    pad.rotation.x = -Math.PI / 2;
-    pad.position.set(x, 0.03, z);
-    g.add(pad);
-  }
-  for (const [x, z, r] of [[0.1, 0.1, 0.3], [0.45, 0.35, -0.9]]) {
-    const duck = new THREE.Group();
-    duck.add(box(0.14, 0.07, 0.08, S.duck, 0, 0.02, 0));
-    duck.add(box(0.06, 0.07, 0.06, S.duck, 0.06, 0.08, 0));
-    duck.add(box(0.05, 0.02, 0.03, S.beak, 0.11, 0.1, 0));
-    duck.position.set(x, 0, z);
-    duck.rotation.y = r;
-    g.add(duck);
-  }
-  return g;
-}
-
-/** A sunny slope with vine rows and a klopotec on a pole. */
-export function vineyardHill() {
-  const g = new THREE.Group();
-  const h = 0.8;
-  g.add(hillMesh(2.4, h, S.hillDark));
-  // Vine rows made of short pieces that follow the curve of the slope, with grapes.
-  for (let r = 0; r < 5; r++) {
-    const z = -0.9 + r * 0.45;
-    for (let k = 0; k < 7; k++) {
-      const x = -0.9 + k * 0.3;
-      const y = hillY(2.4, h, Math.hypot(x, z)) - 0.03;
-      g.add(box(0.3, 0.12, 0.08, S.bush, x, y, z));
-      if (k % 2) g.add(box(0.04, 0.05, 0.04, S.grape, x, y + 0.02, z + 0.05));
-    }
-  }
-  g.add(box(0.03, 0.8, 0.03, S.pole, 0.3, h - 0.05, 0)); // klopotec on the hilltop
-  const blades = box(0.36, 0.03, 0.035, S.wood, 0.3, h + 0.74, 0.02);
-  blades.rotation.z = 0.6;
-  g.add(blades);
-  return g;
-}
-
-/** A meadow with a kozolec and a čebelnjak with painted hive fronts. */
-export function farmMeadow() {
-  const g = new THREE.Group();
-  g.add(at(kozolec(1.4), -0.6, 0.2));
-  const house = new THREE.Group();
-  house.add(box(0.7, 0.36, 0.34, S.wood));
-  house.add(gable(0.8, 0.2, 0.42, S.roof, 0.36).rotateY(Math.PI / 2));
-  for (let row = 0; row < 2; row++) {
-    for (let i = 0; i < 5; i++) house.add(box(0.11, 0.1, 0.02, S.hive[(i + row * 2) % 5], -0.26 + i * 0.13, 0.06 + row * 0.14, 0.175));
-  }
-  house.position.set(0.9, 0, 0.7);
-  house.rotation.y = (5 * Math.PI) / 4; // painted hive fronts towards the default camera
-  g.add(house);
-  for (let i = 0; i < 3; i++) g.add(at(haystack(), -1.2 + i * 0.5, -0.8));
-  return g;
-}
-
-// --- Hills and mountains around the map ---------------------------------------------------
-
-/** Soft hills in a ring around the map, and snowy mountains further away. */
-export function backdrop(rng) {
-  const g = new THREE.Group();
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2 + rng() * 0.15;
-    const d = 22.5 + rng() * 7;
-    const radius = 2.2 + rng() * 2.2;
-    const height = 0.6 + rng() * 1.1;
-    const hill = new THREE.Group();
-    hill.add(hillMesh(radius, height, i % 2 ? S.hill : S.hillDark));
-    // A few trees on the slopes, so they read as wooded hills rather than discs.
-    const trees = 3 + Math.floor(rng() * 4);
+  const hw = W / 2;
+  const hh = H / 2;
+  let seed = 11;
+  const rng = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const hill = (x, z, radius, height, trees = 4) => {
+    const h = new THREE.Group();
+    h.add(hillMesh(radius, height, rng() < 0.5 ? S.hill : S.hillDark));
     for (let k = 0; k < trees; k++) {
-      const ta = rng() * Math.PI * 2;
-      const td = rng() * radius * 0.75;
-      const t = tree(0.9 + rng() * 0.6, k);
-      t.position.set(Math.cos(ta) * td, hillY(radius, height, td) - 0.05, Math.sin(ta) * td);
-      hill.add(t);
+      const a = rng() * Math.PI * 2;
+      const d = rng() * radius * 0.75;
+      const t = tree(1.1 + rng() * 0.7, k);
+      t.position.set(Math.cos(a) * d, hillY(radius, height, d) - 0.05, Math.sin(a) * d);
+      h.add(t);
     }
-    hill.position.set(Math.cos(a) * d, -0.05, Math.sin(a) * d);
-    g.add(hill);
-  }
-  for (let i = 0; i < 9; i++) {
-    // Mountains stand to the south-east: behind the village in the default view.
-    const a = Math.PI * 0.05 + (i / 8) * Math.PI * 0.9 + rng() * 0.1;
-    const d = 36 + rng() * 6;
-    const height = 7 + rng() * 6;
-    const mountain = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.ConeGeometry(height * 0.75, height, 7), S.rock);
+    h.position.set(x, -0.05, z);
+    g.add(h);
+  };
+  // Polhograjci: a chain of wooded hills along the west.
+  for (let i = 0; i < 9; i++) hill(-hw - 6 - rng() * 6, -hh + (i + 0.5) * (H / 9), 5 + rng() * 3, 2 + rng() * 2.5, 6);
+  // Šmarna gora with the church on top, north-west.
+  const smarna = hillChapel();
+  smarna.scale.set(2.6, 3.2, 2.6);
+  smarna.position.set(-hw * 0.45, -0.05, -hh - 9);
+  g.add(smarna);
+  // Low hills to the north and east, and the Barje plain to the south (a few lone hills).
+  for (let i = 0; i < 8; i++) hill(-hw * 0.1 + i * (W / 8), -hh - 6 - rng() * 5, 3 + rng() * 2, 1 + rng());
+  for (let i = 0; i < 7; i++) hill(hw + 5 + rng() * 6, -hh + (i + 0.5) * (H / 7), 4 + rng() * 2, 1.5 + rng() * 1.5, 5);
+  for (let i = 0; i < 5; i++) hill(-hw + (i + 0.5) * (W / 5), hh + 10 + rng() * 6, 4 + rng() * 3, 1 + rng() * 1.5);
+  // The Kamnik Alps: snowy peaks far to the north.
+  for (let i = 0; i < 11; i++) {
+    const height = 12 + rng() * 9;
+    const m = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.ConeGeometry(height * 0.7, height, 7), S.rock);
     body.position.y = height / 2;
-    const capH = height * 0.32;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(height * 0.75 * 0.32 * 1.03, capH, 7), S.cap);
+    const capH = height * 0.35;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(height * 0.7 * 0.35 * 1.03, capH, 7), S.cap);
     cap.position.y = height - capH / 2 + 0.02;
-    mountain.add(body, cap);
-    mountain.position.set(Math.cos(a) * d, -0.1, Math.sin(a) * d);
-    mountain.rotation.y = rng() * Math.PI;
-    g.add(mountain);
+    m.add(body, cap);
+    m.position.set(-hw * 0.2 + i * (W * 0.12) + rng() * 4, -0.1, -hh - 30 - rng() * 10);
+    m.rotation.y = rng() * Math.PI;
+    g.add(m);
   }
   return g;
 }

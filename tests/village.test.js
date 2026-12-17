@@ -71,12 +71,6 @@ test('upgrades cost money once and change the monthly balance', () => {
   assert.equal(monthlyExpenses(s).upkeep, upkeep, 'upgrades go with the building');
 });
 
-test('the church can be upgraded too', () => {
-  const game = newGame();
-  const church = findTile(game.state, 'church');
-  assert.ok(game.buyUpgrade(church.x, church.y, 'tower').ok);
-});
-
 test('a handshake helps once, then needs a few months', () => {
   const game = newGame();
   const c = game.state.citizens[2];
@@ -103,12 +97,14 @@ test('listening sometimes turns into a wish for that citizen', () => {
 
 test('construction and upgrades are saved', () => {
   const game = newGame();
+  game.state.budget = 1e6;
   const p = build(game, 'hall');
-  const church = findTile(game.state, 'church');
-  game.buyUpgrade(church.x, church.y, 'lights');
+  const shop = build(game, 'shop');
+  delete game.state.grid[idx(shop.x, shop.y)].build;
+  assert.ok(game.buyUpgrade(shop.x, shop.y, 'parking').ok);
   const storage = new FakeStorage();
   saveGame(storage, game.state);
   const loaded = loadGame(storage);
   assert.equal(loaded.grid[idx(p.x, p.y)].build.phase, 'construction');
-  assert.deepEqual(loaded.grid[idx(church.x, church.y)].upgrades, ['lights']);
+  assert.deepEqual(loaded.grid[idx(shop.x, shop.y)].upgrades, ['parking']);
 });

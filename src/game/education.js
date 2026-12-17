@@ -1,12 +1,11 @@
 // Education ladder: kindergarten → primary school → high school → faculty.
-// Each step needs the previous one working and enough residents. The higher the highest working
+// Each step needs the previous one working. The higher the highest working
 // step, the more every household adds to the budget each month (better jobs, more income tax).
 
 import { CONFIG } from '../config.js';
-import { population, households } from './population.js';
+import { households } from './population.js';
 import { working } from './services.js';
 import { BUILD_ERRORS, BUILDINGS, BUILDING_GENITIVE, TOOL_INFO } from './texts.js';
-import { capitalize } from './util.js';
 
 export const EDU_TIERS = ['kindergarten', 'school', 'highschool', 'faculty'];
 
@@ -40,12 +39,6 @@ export function educationBlocked(state, tool) {
       const reason = BUILD_ERRORS.eduNeedsPrev.replace('{Name}', BUILDINGS[tool].name).replace('{prevGen}', BUILDING_GENITIVE[prev]).replace('{prev}', BUILDINGS[prev].what);
       return { reason, label: `najprej ${TOOL_INFO[prev].icon}` };
     }
-  }
-  const min = CONFIG.education.minPop[tool];
-  const now = population(state);
-  if (now < min) {
-    const reason = BUILD_ERRORS.eduPopulation.replace('{what}', capitalize(BUILDINGS[tool].short)).replace('{min}', min).replace('{now}', now);
-    return { reason, label: `${min} preb.` };
   }
   return null;
 }

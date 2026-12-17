@@ -4,7 +4,8 @@
 // During riots one car goes up in flames and the others turn back in front of it.
 
 import * as THREE from 'three';
-import { SIZE, idx, inBounds, isWalkable } from '../game/map.js';
+import { W, H, idx, inBounds, isWalkable, landmarkById } from '../game/map.js';
+import { SPOTS } from '../maps/ljubljana.js';
 import { population, startPopulation } from '../game/population.js';
 import { seasonOf } from '../game/seasons.js';
 import { createCar, createTractor, charVehicle } from './models.js';
@@ -21,8 +22,8 @@ const TRACTOR_SPEED = 0.65;
 const GAP = 0.55; // closest a vehicle drives up behind another one
 const LOOK_AHEAD = 0.95;
 const STUCK_TURN_BACK = 3; // seconds stuck before turning around
-// While people protest on the main crossroads, traffic keeps away from it.
-const PROTEST_ZONE = { min: 13, max: 18 };
+// While people protest on Trg republike, traffic keeps away from it.
+const PROTEST_RADIUS = 2.5;
 
 export class VehicleLayer {
   constructor(scene, game, effects) {
@@ -42,13 +43,14 @@ export class VehicleLayer {
   /** Roads vehicles may enter right now. */
   drivable(x, y, state) {
     if (!this.road(x, y)) return false;
-    if (state.unrest !== 'calm' && x >= PROTEST_ZONE.min && x <= PROTEST_ZONE.max && y >= PROTEST_ZONE.min && y <= PROTEST_ZONE.max) return false;
+    const p = landmarkById(SPOTS.protest);
+    if (state.unrest !== 'calm' && p && Math.abs(x - p.x) <= PROTEST_RADIUS && Math.abs(y - p.y) <= PROTEST_RADIUS) return false;
     return true;
   }
 
   /** How many vehicles fit the municipality: a few, plus more as it grows. */
   wanted(state) {
-    const extra = Math.floor(Math.max(0, population(state) - startPopulation()) / 40);
+    const extra = Math.floor(Math.max(0, population(state) - startPopulation(state)) / 1000);
     return Math.min(12, 4 + extra);
   }
 
@@ -69,7 +71,7 @@ export class VehicleLayer {
 
   spawn(state) {
     const tiles = [];
-    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (this.drivable(x, y, state)) tiles.push({ x, y });
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (this.drivable(x, y, state)) tiles.push({ x, y });
     if (!tiles.length) return false;
     const start = tiles[Math.floor(Math.random() * tiles.length)];
     // About one in four is a tractor (this is a village after all).
@@ -109,8 +111,10 @@ export class VehicleLayer {
     const rightRoad = this.road(to.x + rx, to.y + ry);
     const leftRoad = this.road(to.x - rx, to.y - ry);
     // Two-lane main road: the centre line is the edge shared with the neighbouring road tile.
-    const centre = rightRoad && !leftRoad ? 0.5 : leftRoad && !rightRoad ? -0.5 : 0;
-    let lane = centre + (centre ? 0.25 : 0.17);
+    // The city's own streets are real streets (a few metres wide), drawn through the tile.
+    const street = this.game.state.grid[idx(to.x, to.y)].street;
+    const centre = street ? 0 : rightRoad && !leftRoad ? 0.5 : leftRoad && !rightRoad ? -0.5 : 0;
+    let lane = street ? 0.05 : centre + (centre ? 0.25 : 0.17);
     // Around the roundabout island, not through it.
     if (this.game.state.grid[idx(to.x, to.y)].type === 'roundabout') lane = Math.sign(lane) * Math.max(Math.abs(lane), 0.34);
     const p = tileToWorld(to.x, to.y);

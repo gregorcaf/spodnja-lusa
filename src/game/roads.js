@@ -1,10 +1,10 @@
 // Road access: buildings only work when they touch a road connected to the main network.
-// The network starts at the two main roads through the middle of the municipality.
+// The network grows from the roads the city starts with.
 
-import { SIZE, HALF, CORE, CORE_SIZE, idx, inBounds, isWalkable } from './map.js';
+import { W, H, idx, inBounds, isWalkable, roadSeedIndices } from './map.js';
 
 /** Building types that need a road to work (residents, income, firefighters). */
-export const NEEDS_ROAD = new Set(['house', 'flats', 'tower', 'inn', 'factory', 'firehouse', 'hall', 'clinic', 'police', 'shop', 'kindergarten', 'school', 'highschool', 'faculty']);
+export const NEEDS_ROAD = new Set(['house', 'flats', 'tower', 'inn', 'factory', 'firehouse', 'hall', 'clinic', 'police', 'shop', 'garage', 'bikes', 'apartments', 'kindergarten', 'school', 'highschool', 'faculty']);
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -12,14 +12,11 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export function roadNetwork(state) {
   const seen = new Set();
   const queue = [];
-  // Seeds: every surviving tile of the two main roads inside the core.
-  for (let i = CORE; i < CORE + CORE_SIZE; i++) {
-    for (const [x, y] of [[HALF - 1, i], [HALF, i], [i, HALF - 1], [i, HALF]]) {
-      const k = idx(x, y);
-      if (!seen.has(k) && isWalkable(state.grid[k].type)) {
-        seen.add(k);
-        queue.push([x, y]);
-      }
+  // Seeds: every surviving tile of the city's original roads.
+  for (const k of roadSeedIndices()) {
+    if (!seen.has(k) && isWalkable(state.grid[k].type)) {
+      seen.add(k);
+      queue.push([k % W, Math.floor(k / W)]);
     }
   }
   while (queue.length) {
@@ -51,8 +48,8 @@ export function isConnected(state, x, y, network = roadNetwork(state)) {
 export function disconnectedBuildings(state) {
   const network = roadNetwork(state);
   const out = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       const t = state.grid[idx(x, y)];
       if (NEEDS_ROAD.has(t.type) && !hasRoadAccess(state, x, y, network)) out.push({ x, y, type: t.type });
     }

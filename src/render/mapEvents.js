@@ -2,7 +2,7 @@
 // along its path and provides a clickable hitbox.
 
 import * as THREE from 'three';
-import { createBear, createTractor, createWeddingGroup, createJournalist } from './models.js';
+import { createBear, createTractor, createWeddingGroup, createJournalist, createFigure, material, box, cone } from './models.js';
 import { tileToWorld } from './coords.js';
 
 const HIT_MAT = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
@@ -80,6 +80,8 @@ export class MapEventLayer {
         hitSize = [1, 1.2, 1];
         break;
       default:
+        this.actors = [cityProp(ev.type)];
+        hitSize = [1.1, 0.9, 1.1];
         break;
     }
     for (const a of this.actors) this.group.add(a);
@@ -143,6 +145,10 @@ export class MapEventLayer {
         tileToWorld(ev.tile.x, ev.tile.y, pos);
         break;
       default:
+        // City events stand on their tile; crowds sway a little.
+        tileToWorld(ev.tile.x, ev.tile.y, pos);
+        this.actors[0].position.copy(pos);
+        this.actors[0].children.forEach((c, i) => c.userData.person && (c.position.y = Math.abs(Math.sin(this.time * 5 + i)) * 0.03));
         break;
     }
     this.hit.position.set(pos.x, this.hit.geometry.parameters.height / 2, pos.z);
@@ -154,4 +160,48 @@ export class MapEventLayer {
     const dz = to.z - from.z;
     if (Math.abs(dx) + Math.abs(dz) > 1e-4) obj.rotation.y = Math.atan2(-dz, dx);
   }
+}
+
+const PROP = {
+  cone: material('#f07a26'),
+  white: material('#f2f2ee'),
+  dark: material('#2b2b2b'),
+  green: material('#3fae5a'),
+  dirt: material('#7a6249'),
+  light: material('#fff3b0', null, { emissive: '#665500' }),
+};
+const CROWD_COLORS = ['#d8483a', '#3a7fd9', '#e8c23a', '#4fae5a', '#9a6ad0', '#f08a24'];
+
+/** The things that make a city event visible: a crowd, cones and a pit, scooters, a film set. */
+function cityProp(type) {
+  const g = new THREE.Group();
+  const person = (x, z, i) => {
+    const f = createFigure();
+    f.bodyMat.color.set(CROWD_COLORS[i % CROWD_COLORS.length]);
+    f.hit.visible = false;
+    f.group.position.set(x, 0, z);
+    f.group.userData.person = true;
+    g.add(f.group);
+  };
+  if (type === 'tourists' || type === 'protest') {
+    for (let i = 0; i < 9; i++) person(Math.cos(i * 2.4) * (0.15 + (i % 3) * 0.12), Math.sin(i * 2.4) * (0.15 + (i % 3) * 0.12), i);
+    if (type === 'protest') g.add(box(0.36, 0.14, 0.02, PROP.white, 0, 0.32, 0.25));
+    else g.add(box(0.02, 0.4, 0.02, PROP.dark, 0.3, 0, 0), box(0.12, 0.08, 0.02, PROP.cone, 0.3, 0.4, 0)); // the guide's flag
+  } else if (type === 'scooters') {
+    for (let i = 0; i < 7; i++) {
+      const s = box(0.22, 0.03, 0.06, i % 2 ? PROP.green : PROP.dark, -0.3 + (i % 4) * 0.18, 0.02, -0.15 + Math.floor(i / 4) * 0.25);
+      s.rotation.y = i * 0.7;
+      g.add(s);
+    }
+  } else if (type === 'film') {
+    g.add(box(0.12, 0.1, 0.18, PROP.dark, 0, 0.25, 0), box(0.02, 0.25, 0.02, PROP.dark, 0, 0, 0));
+    for (const x of [-0.35, 0.35]) g.add(box(0.02, 0.45, 0.02, PROP.dark, x, 0, 0.2), box(0.12, 0.1, 0.06, PROP.light, x, 0.45, 0.2));
+    person(0.15, -0.2, 2);
+  } else {
+    // A pit with cones around it (the pothole, the dug-up street).
+    g.add(box(0.4, 0.015, 0.3, PROP.dirt, 0, 0.005, 0));
+    for (let i = 0; i < 6; i++) g.add(cone(0.035, 0.12, PROP.cone, 8, 0).translateX(Math.cos(i) * 0.3).translateZ(Math.sin(i) * 0.25));
+    if (type === 'roadworks') g.add(box(0.5, 0.06, 0.02, PROP.white, 0, 0.12, 0.3), box(0.08, 0.3, 0.08, PROP.cone, -0.35, 0, -0.2));
+  }
+  return g;
 }

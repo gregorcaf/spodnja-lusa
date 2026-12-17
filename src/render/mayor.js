@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createMayorFigure } from './models.js';
 import { tileToWorld, worldToTile } from './coords.js';
+import { W, H, landmarkById } from '../game/map.js';
+import { SPOTS } from '../maps/ljubljana.js';
 
 const REPLAN_EVERY = 0.5; // seconds, when following something that moves
 
@@ -18,8 +20,9 @@ export class MayorActor {
     this.ring = fig.ring;
     scene.add(this.group);
 
-    // Start next to the church.
-    const start = citizens.nearestWalkable(-1.5, -1.5) || { x: 7, y: 7 };
+    // Start on Prešernov trg.
+    const square = landmarkById(SPOTS.start);
+    const start = citizens.nearestWalkableTile(square ? square.x : Math.floor(W / 2), square ? square.y : Math.floor(H / 2));
     this.pos = tileToWorld(start.x, start.y).add(new THREE.Vector3(0.15, 0, 0.15));
     this.group.position.copy(this.pos);
     this.path = [];

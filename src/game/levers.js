@@ -1,13 +1,12 @@
 // The mayor's levers: five buttons with immediate effects.
 
 import { CONFIG } from '../config.js';
-import { SIZE, idx, DISTRICTS, districtOf, isOwned, isWalkable } from './map.js';
+import { W, H, idx, DISTRICTS, districtOf, isOwned, isWalkable, landmarkById } from './map.js';
 import { roadNetwork, hasRoadAccess } from './roads.js';
 import { LEVER_TEXTS, LEVER_ERRORS, NO_MONEY } from './texts.js';
 import { clampCitizen } from './citizens.js';
 import { clamp, randInt, pick, fillTemplate, formatEuro, capitalize } from './util.js';
 import { seasonOf } from './seasons.js';
-import { partyWineBonus } from './services.js';
 import { districtStats } from './stats.js';
 import { spawnWish } from './wishes.js';
 
@@ -22,8 +21,8 @@ const GATHERINGS = ['party', 'holiday', 'contest', 'assembly'];
 /** A meadow by the road near the middle of a district, where the town-hall meeting is held. */
 export function districtCenter(state, district) {
   const tiles = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) if (districtOf(x, y) === district && isOwned(state, x, y)) tiles.push({ x, y });
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) if (districtOf(x, y) === district && isOwned(state, x, y)) tiles.push({ x, y });
   }
   if (!tiles.length) return { x: 0, y: 0 };
   const cx = tiles.reduce((a, t) => a + t.x, 0) / tiles.length;
@@ -36,10 +35,10 @@ export function districtCenter(state, district) {
   return pool.reduce((a, b) => (dist(b) < dist(a) ? b : a));
 }
 
-/** The church tile: the holiday is celebrated on the square in front of it. */
-function churchTile(state) {
-  const i = state.grid.findIndex((t) => t.type === 'church');
-  return { x: i % SIZE, y: Math.floor(i / SIZE) };
+/** Prešernov trg: the city celebrates on the main square. */
+function mainSquare() {
+  const l = landmarkById('presernov');
+  return l ? { x: l.x, y: l.y } : { x: Math.floor(W / 2), y: Math.floor(H / 2) };
 }
 
 /** The district whose residents are, on average, the most envious. */
@@ -54,8 +53,8 @@ export const LEVER_IDS = ['cousin', 'praise', 'neighbor', 'snow', 'party', 'holi
 export function findFirehouses(state, { all = false } = {}) {
   const network = roadNetwork(state);
   const out = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       if (state.grid[idx(x, y)].type === 'firehouse' && (all || hasRoadAccess(state, x, y, network))) out.push({ x, y });
     }
   }
@@ -79,19 +78,11 @@ export function checkLever(state, id) {
   if (GATHERINGS.includes(id) && (state.party || state.gathering)) {
     return { ok: false, reason: id === 'party' && state.party ? LEVER_ERRORS.partyActive : LEVER_ERRORS.gatheringActive };
   }
-  if (id === 'contest' && !findFirehouses(state).length) {
-    const unreachable = findFirehouses(state, { all: true }).length > 0;
-    return { ok: false, reason: unreachable ? LEVER_ERRORS.firehouseNoRoad : LEVER_ERRORS.contestNoFirehouse };
-  }
   if (id === 'holiday' && state.unrest !== 'calm') return { ok: false, reason: LEVER_ERRORS.holidayUnrest };
   if (id === 'party') {
     if (state.party) return { ok: false, reason: LEVER_ERRORS.partyActive };
     // Nobody dances while the village is out on the street.
     if (state.unrest !== 'calm') return { ok: false, reason: LEVER_ERRORS.partyUnrest };
-    if (!findFirehouses(state).length) {
-      const unreachable = findFirehouses(state, { all: true }).length > 0;
-      return { ok: false, reason: unreachable ? LEVER_ERRORS.firehouseNoRoad : LEVER_ERRORS.noFirehouse };
-    }
   }
   if (LEVER_TEXTS[id].fromSecret) {
     if (state.secret < cfg.cost) return { ok: false, reason: LEVER_ERRORS.noSecret };
@@ -173,9 +164,9 @@ export function useLever(state, id) {
     }
 
     case 'party': {
-      const site = pick(findFirehouses(state));
-      // Local wine makes the party work better (but doesn't slow its wear-off).
-      const m = state.leverMult.party * partyWineBonus(state);
+      // The concert is in the middle of the city.
+      const site = mainSquare();
+      const m = state.leverMult.party;
       state.leverMult.party *= cfg.decay;
       state.party = { x: site.x, y: site.y, remaining: cfg.duration };
       state.stats.parties += 1;
@@ -197,16 +188,18 @@ export function useLever(state, id) {
       }
       state.propaganda += cfg.propaganda;
       cooldown(state, id, cfg.cooldown);
-      state.gathering = { kind: id, ...churchTile(state), remaining: cfg.duration };
+      state.gathering = { kind: id, ...mainSquare(), remaining: cfg.duration };
       return { ok: true, toast: txt.toast, news: pick(txt.news) };
     }
 
     case 'contest': {
       const drop = cfg.envyReduction * state.leverMult.contest;
       state.leverMult.contest *= cfg.decay;
-      const stations = findFirehouses(state);
-      const win = Math.random() < Math.min(cfg.winMax, cfg.winBase + (stations.length - 1) * cfg.winPerFirehouse);
-      const site = pick(stations);
+      // The derby is played in Stožice; a working stadium project helps the home team.
+      const stadium = (state.projects || []).some((r) => r.id === 'stozice' && r.phase === 'done');
+      const win = Math.random() < Math.min(cfg.winMax, cfg.winBase + (stadium ? cfg.winPerFirehouse * 2 : 0));
+      const l = landmarkById('stozice');
+      const site = l ? { x: l.x + Math.floor(l.w / 2), y: l.y + Math.floor(l.h / 2) } : mainSquare();
       state.gathering = { kind: id, x: site.x, y: site.y, remaining: cfg.duration, win };
       for (const c of state.citizens) {
         c.envy -= drop;
@@ -216,7 +209,7 @@ export function useLever(state, id) {
       }
       if (win) state.propaganda += cfg.winPropaganda;
       const news = [pick(win ? txt.win : txt.lose)];
-      // Sometimes the after-party with the Žlampe team ends in a fight.
+      // Sometimes the after-party with the Maribor team ends in a fight.
       if (Math.random() < cfg.brawlChance) {
         state.affair = clamp(state.affair + cfg.brawlAffair);
         state.budget -= cfg.brawlCost;

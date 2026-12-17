@@ -21,24 +21,6 @@ const hideTooltipNow = () => {
   document.getElementById('tooltip').hidden = true;
 };
 
-/** Houses (finished or under construction) – used to notice the player's first build. */
-function houseCount(game) {
-  return game.state.grid.filter((t) => t.type === 'house').length;
-}
-
-/** The first "for sale" sign that is actually on screen (falls back to the whole map). */
-function visibleSaleSign() {
-  const map = document.getElementById('map').getBoundingClientRect();
-  for (const el of document.querySelectorAll('.sale-label')) {
-    const r = el.getBoundingClientRect();
-    if (!r.width || r.left < map.left || r.right > map.right || r.top < map.top || r.bottom > map.bottom) continue;
-    // The wrapper sits on the anchor point; its pill and price are shifted left by half,
-    // so the visible sign is the union of the children.
-    return { getBoundingClientRect: () => [...el.children].map((c) => c.getBoundingClientRect()).reduce(unionRect) };
-  }
-  return document.getElementById('map');
-}
-
 /**
  * Step fields:
  *   target()   element (or {getBoundingClientRect}) to spotlight; none = centred card
@@ -62,9 +44,9 @@ function steps(game, hooks) {
     {
       target: mapArea,
       interactive: true,
-      title: 'Vaši občani',
-      text: `<p>Figurice na cestah so občani.</p>`,
-      task: { text: 'Kliknite na katerega koli občana.', done: () => hooks.popupOpen() },
+      title: 'Vaši meščani',
+      text: `<p>Figurice na cestah so meščani – po dva iz vsake četrti.</p>`,
+      task: { text: 'Kliknite na katerega koli meščana.', done: () => hooks.popupOpen() },
       doneText: '<p>Z <b>rokovanjem</b> ga malo razveselite.</p>',
       leave: () => hooks.closePopup(),
     },
@@ -72,7 +54,7 @@ function steps(game, hooks) {
       target: mapArea,
       focus: () => unionOf(document.getElementById('rot-left'), document.getElementById('rot-right')),
       interactive: true,
-      title: 'Razgled po občini',
+      title: 'Razgled po mestu',
       text: `<p><b>Povlecite</b> za premik, <b>kolešček</b> za približevanje.</p>`,
       task: { text: 'Zasukajte pogled z gumbom ↩️ ali ↪️.', begin: () => hooks.cameraAngle(), done: (angle) => hooks.cameraAngle() !== angle },
       doneText: '',
@@ -91,7 +73,7 @@ function steps(game, hooks) {
       target: stat('happy'),
       extra: stat('envy'),
       title: 'Sreča in fovšija',
-      text: `<p>Kar zgradite v enem koncu, tamkajšnje razveseli, <b>vse ostale pa naredi fovšne</b>.</p>`,
+      text: `<p>Kar zgradite v eni četrti, tamkajšnje razveseli, <b>vse ostale pa naredi fovšne</b>. Center je fovšen vsak.</p>`,
     },
     {
       target: mapArea,
@@ -101,7 +83,7 @@ function steps(game, hooks) {
       text: `<p>Kje je fovšija največja?</p>`,
       task: { text: 'Kliknite gumb »Karta fovšije« zgoraj levo.', done: () => hooks.envyOn() },
       doneText: '<p><b>Rdeče je slabo.</b></p>',
-      // The overlay would hide the village in later steps, so it goes off again.
+      // The overlay would hide the city in later steps, so it goes off again.
       leave: () => hooks.setEnvy(false),
     },
     {
@@ -117,26 +99,11 @@ function steps(game, hooks) {
       text: `<p>Umazan denar je priročen. Previsoko <b>tveganje afere</b> pa pripelje proteste.</p>`,
     },
     {
-      target: $('#flyout'),
-      focus: $('#tool-grid [data-tool="house"]'),
-      interactive: true,
+      target: $('#sidebar [data-panel="projects"]'),
+      extra: $('#sidebar [data-panel="services"]'),
       title: 'Gradnja',
-      text: `<p>Stavbe so v menijih desno.</p>`,
-      task: { text: 'Izberite 🏠 Hišo.', begin: () => hooks.openMenu('homes'), done: () => hooks.tool() === 'house', auto: true },
-      leave: () => hooks.closeMenu(),
-    },
-    {
-      target: mapArea,
-      interactive: true,
-      title: 'Gradnja',
-      text: `<p>Hiša mora stati <b>ob cesti</b>.</p>`,
-      task: {
-        text: 'Kliknite travnik ob cesti.',
-        begin: () => houseCount(game),
-        done: (memo) => houseCount(game) > memo,
-      },
-      doneText: `<p>Ko bo gotova, kliknite trak ✂️ za otvoritev.</p>`,
-      leave: () => hooks.setTool(null),
+      text: `<p>Mesto je že zgrajeno. Vi začenjate <b>projekte</b> – Stožice, kanal C0, tramvaj … – in naročate <b>vrtce, šole in ambulante</b> po četrtih.</p>
+        <p>Projekt lahko dobi javni razpis ali <b>bratranec</b>. Bratranec je cenejši. Za vas.</p>`,
     },
     {
       target: $('#lever-list'),
@@ -154,20 +121,12 @@ function steps(game, hooks) {
       enter: () => hooks.openMenu('tax'),
       leave: () => hooks.closeMenu(),
       title: 'Davek',
-      text: `<p>Več davka, več denarja – in bolj sitni občani.</p>`,
-    },
-    {
-      target: visibleSaleSign,
-      interactive: true,
-      noClick: true,
-      title: 'Nova zemljišča',
-      text: `<p>Kupljeno zemljišče postane nov zaselek.</p>`,
-      task: { text: 'Pokažite z miško na tablo.', begin: hideTooltipNow, done: tooltipVisible },
+      text: `<p>Več davka, več denarja – in bolj sitni meščani.</p>`,
     },
     {
       title: 'Še zadnje',
       text: `<p>Občasno vas čakajo odločitve in dogodki na zemljevidu.</p>
-        <p><b>Srečno, župan. Občani vas imajo radi. Še.</b></p>`,
+        <p><b>Srečno, župan. Meščani vas imajo radi. Še.</b></p>`,
     },
   ];
 }

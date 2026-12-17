@@ -2,7 +2,7 @@
 // tile.build = { phase: 'construction' | 'opening', left: game-months }
 
 import { CONFIG } from '../config.js';
-import { DISTRICTS, SIZE, idx, districtOf } from './map.js';
+import { DISTRICTS, W, H, idx, districtOf } from './map.js';
 import { BUILDINGS } from './texts.js';
 import { applyEffect } from './effects.js';
 import { capitalize, fillTemplate, pick } from './util.js';
@@ -26,8 +26,9 @@ const GENITIVE = {
   clinic: 'zdravstvenega doma',
   police: 'policijske postaje',
   shop: 'trgovine',
-  vineyard: 'vinograda',
-  cemetery: 'pokopališča',
+  garage: 'parkirne hiše',
+  bikes: 'izposoje koles',
+  apartments: 'apartmajev',
   kindergarten: 'vrtca',
   school: 'osnovne šole',
   highschool: 'srednje šole',
@@ -52,8 +53,8 @@ function text(template, type, x, y) {
 export function tickConstruction(state, months) {
   const out = [];
   const c = CONFIG.construction;
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       const tile = state.grid[idx(x, y)];
       const b = tile.build;
       if (!b) continue;
@@ -81,8 +82,8 @@ export function tickConstruction(state, months) {
 /** Buildings waiting for the ribbon to be cut: [{ x, y, type, left }]. */
 export function pendingRibbons(state) {
   const out = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       const t = state.grid[idx(x, y)];
       if (t.build?.phase === 'opening') out.push({ x, y, type: t.type, left: t.build.left / CONFIG.construction.ribbonWindow });
     }

@@ -8,7 +8,7 @@ import { escapeHtml } from './tooltip.js';
 import { taxRate, taxHappiness } from '../game/taxes.js';
 import { population, households, householdsPer } from '../game/population.js';
 import { NEEDS_ROAD } from '../game/roads.js';
-import { findFirehouses, mostEnviousDistrict } from '../game/levers.js';
+import { mostEnviousDistrict } from '../game/levers.js';
 import { DISTRICTS } from '../game/map.js';
 import { EDU_TIERS, educationLevel } from '../game/education.js';
 
@@ -17,19 +17,20 @@ const BUILDING_DESC = {
   road: 'Brez ceste ni sprehoda – in ni opravljanja sosedov.',
   house: 'Novi prebivalci in davek. In nove pritožbe.',
   roundabout: 'Ponos vsakega konca, s kipom na sredini.',
-  firehouse: 'Dom gasilcev in veselic.',
+  firehouse: 'Gasilci v četrti: požar pogasijo sami.',
   hall: 'Velika, draga in brez jasnega namena.',
   inn: 'Denar in dobra volja.',
-  factory: 'Največ denarja v občini. In smradu.',
+  factory: 'Največ denarja v mestu. In smradu.',
   clinic: 'Vsi ga potrebujejo, zato ni fovšije.',
   police: 'Kjer je policija, nič ne zgori.',
   shop: 'Kruh, mleko in vse novice.',
-  vineyard: 'Jeseni trgatev, vse leto degustacije.',
-  cemetery: 'Nihče ga ne želi pred hišo.',
+  garage: 'Mesto avtomobilom. Parkirnina blagajni.',
+  bikes: 'Zdravo, poceni in vsi zadovoljni. Razen taksistov.',
+  apartments: 'Turisti prinesejo denar in kovčke ob petih zjutraj.',
   flats: 'Pet gospodinjstev na enem kupu.',
   tower: 'Dvanajst gospodinjstev in senca za ves konec.',
-  kindergarten: 'Prva stopnica do pametnejše občine.',
-  school: 'Pismeni krajani pišejo daljše pritožbe.',
+  kindergarten: 'Prva stopnica do pametnejšega mesta.',
+  school: 'Pismeni meščani pišejo daljše pritožbe.',
   highschool: 'Mladina ostane doma, vsaj do mature.',
   faculty: 'Doktorji znanosti in najvišja dodana vrednost.',
 };
@@ -37,13 +38,13 @@ const BUILDING_DESC = {
 const LEVER_DESC = {
   cousin: 'Posel za bratranca, del denarja nazaj v žep.',
   praise: 'Glasilo hvali župana. Nergači so jezni.',
-  neighbor: 'V Zgornjih Žlampah je še slabše!',
+  neighbor: 'V Mariboru je še slabše!',
   snow: 'Mediji fotografirajo sneg namesto afer.',
-  party: 'Vsi gredo plesat k gasilskemu domu.',
+  party: 'Brezplačen koncert v središču mesta.',
   media: 'Mediji pišejo samo še o bučah.',
   minister: 'Drago kosilo in upanje na denar.',
   holiday: 'Enkrat na leto vsi praznujejo skupaj.',
-  contest: 'Tekma z Žlampami: jeza gre čez mejo.',
+  contest: 'Derbi z Mariborom v Stožicah: jeza gre čez mejo.',
   assembly: 'Župan posluša najbolj fovšljiv konec.',
 };
 
@@ -76,7 +77,6 @@ export function toolHelp(id, game) {
     ${b.envyElse ? line('😒 drugod', formatSigned(b.envyElse), b.envyElse > 0 ? 'bad' : 'good') : ''}
     ${b.allHappy ? line('😊 vsi', formatSigned(b.allHappy), b.allHappy > 0 ? 'good' : 'bad') : ''}
     ${householdsPer(id) ? line('👥', `+${householdsPer(id) * CONFIG.population.perHousehold}`, 'good') : ''}
-    ${id === 'factory' ? line('Pogoj', `👥 ${CONFIG.population.factoryMin}`, population(game.state) >= CONFIG.population.factoryMin ? 'good' : 'bad') : ''}
     ${serviceLines(id, game)}
     ${where ? `<div class="tt-muted">${where}</div>` : ''}`;
 }
@@ -84,32 +84,30 @@ export function toolHelp(id, game) {
 /** Extra rules of the public buildings (services.js), as short lines. */
 function serviceLines(id, game) {
   const s = CONFIG.services;
-  const pop = population(game.state);
   switch (id) {
     case 'clinic':
-      return line('Pogoj', `👥 ${s.clinicMin}`, pop >= s.clinicMin ? 'good' : 'bad') + line('😊 vsi', `${formatSigned(s.clinicMonthlyHappy)}/mes`, 'good');
+      return line('😊 vsi', `${formatSigned(s.clinicMonthlyHappy)}/mes`, 'good');
     case 'police':
       return line('Neredi', 'tu nič ne zgori', 'good');
     case 'shop':
       return line('😊 tukaj', `${formatSigned(s.shopMonthlyHappy)}/mes`, 'good');
-    case 'vineyard':
-      return line('Trgatev', formatEuro(s.vineyardHarvest, { sign: true }), 'good') + line('Veselica', 'boljša', 'good');
-    case 'cemetery':
-      return line('Brez njega', `od 👥 ${s.cemeteryNeededAt}: 😊 vsi ${formatSigned(s.cemeteryMissingHappy)}/mes`, 'bad');
+    case 'bikes':
+      return line('😊 tukaj', `${formatSigned(s.bikesMonthlyHappy)}/mes`, 'good');
+    case 'apartments':
+      return line('😒 tukaj', `${formatSigned(s.apartmentsMonthlyEnvy, 1)}/mes`, 'bad');
     default:
-      return eduLines(id, game, pop);
+      return eduLines(id, game);
   }
 }
 
-/** Education ladder: condition and the € per household this step unlocks. */
-function eduLines(id, game, pop) {
+/** Education ladder: the step before and the € per household this step unlocks. */
+function eduLines(id, game) {
   const tier = EDU_TIERS.indexOf(id);
   if (tier < 0) return '';
   const e = CONFIG.education;
   const prev = EDU_TIERS[tier - 1];
   const level = educationLevel(game.state);
   return (
-    line('Pogoj', `👥 ${e.minPop[id]}`, pop >= e.minPop[id] ? 'good' : 'bad') +
     (prev ? line('Pred tem', `${TOOL_INFO[prev].icon} ${TOOL_INFO[prev].name}`, level >= tier ? 'good' : 'bad') : '') +
     line('💶', `${formatEuro(e.perHousehold[tier + 1], { sign: true })}/gospodinjstvo/mes`, 'good')
   );
@@ -156,7 +154,8 @@ export function leverHelp(id, game) {
       lines.push(line('Znova', `čez ${c.cooldown} mes.`));
       break;
     case 'contest': {
-      const win = Math.min(c.winMax, c.winBase + Math.max(0, findFirehouses(s).length - 1) * c.winPerFirehouse);
+      const stadium = (s.projects || []).some((r) => r.id === 'stozice' && r.phase === 'done');
+      const win = Math.min(c.winMax, c.winBase + (stadium ? c.winPerFirehouse * 2 : 0));
       lines.push(line('😒 vsi', `−${n(c.envyReduction)}`, 'good'));
       lines.push(line('Zmaga', `${pct(win)} · 😊 +${c.winHappy}`, 'good'));
       lines.push(line('Pretep', `${pct(c.brawlChance)} · 🕵️ +${c.brawlAffair}`, 'bad'));

@@ -38,7 +38,7 @@ export function opponentLabel(state) {
 export function runElection(state) {
   const thr = CONFIG.mood.supportThreshold;
   const low = CONFIG.mood.yellowAbove;
-  // One column per existing district (quarters + bought hamlets), indexed by district id.
+  // One column per district, indexed by district id.
   const districts = activeDistricts(state).map((d) => ({ id: d.id, name: d.name, mayor: 0, opponent: 0 }));
   const byId = new Map(districts.map((d) => [d.id, d]));
   for (const c of state.citizens) {
@@ -207,16 +207,16 @@ export function epilogue(state) {
   const s = state.stats;
   const lines = [];
   if (state.secret >= 50000) lines.push('Bivši župan zdaj živi na Maldivih. Uradno je na »študijskem dopustu«.');
-  if (s.roundabouts >= 3) lines.push('Zgornjim Žlampam zdaj svetuje pri gradnji krožišč. Zgradili so jih že sedem.');
+  if (s.roundabouts >= 3) lines.push('Mariboru zdaj svetuje pri gradnji krožišč. Zgradili so jih že sedem.');
   if (s.parties >= 3) lines.push('Vodi gasilski ansambel »Zadnja veselica«. Igrajo vsako soboto, tudi ko jih nihče ne povabi.');
-  if (s.cousins >= 5) lines.push('Bratranec je postal direktor občinskega podjetja. Po naključju.');
+  if (s.cousins >= 5) lines.push('Bratranec je postal direktor mestnega podjetja. Po naključju.');
   if (state.affair >= 60) lines.push('Komisija za preprečevanje korupcije ga je povabila na kavo. Kava traja že tretje leto.');
   if ((s.investigations || 0) >= 2) lines.push(`KPK ga je preiskovala ${s.investigations}-krat. Preiskovalci mu za praznike pošiljajo voščilnice.`);
   if (s.burned >= 2) lines.push('Na mestu pogorišč stojijo spominske plošče. Na vseh piše »Saj ni bilo nič«.');
   if (lines.length < 2) {
     lines.push(
       pick([
-        'Zdaj prodaja zavarovanja v Zgornjih Žlampah. Pravi, da je to »podobno delo, le bolj pošteno«.',
+        'Zdaj prodaja zavarovanja v Mariboru. Pravi, da je to »podobno delo, le bolj pošteno«.',
         'Napisal je memoare z naslovom »Vse sem naredil prav«. Prodali so tri izvode, vse bratrancu.',
         'Ob nedeljah sedi v gostilni in razlaga, kako bi bilo, če bi ga izvolili.',
       ]),

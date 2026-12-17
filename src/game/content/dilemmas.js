@@ -10,7 +10,6 @@
 //   options: [{ label, effect, later: [{ in, chance, effect, news, elseEffect, elseNews }], news }]
 //     effect is shown on the button; `later` stays hidden (only hinted at).
 
-import { canBuildFactory } from '../population.js';
 
 export const DILEMMAS = [
   {
@@ -103,7 +102,7 @@ export const DILEMMAS = [
   {
     id: 'reality-show',
     title: 'Resničnostni šov',
-    text: 'Televizija bi pri nas snemala resničnostni šov »Kmetija išče župana«. Plačajo dobro, a kamere so povsod.',
+    text: 'Televizija bi pri nas snemala resničnostni šov »Mesto išče župana«. Plačajo dobro, a kamere so povsod.',
     options: [
       {
         label: 'Dovoli snemanje',
@@ -115,14 +114,14 @@ export const DILEMMAS = [
             chance: 0.6,
             effect: { affair: 14 },
             news: 'V šovu je kamera po nesreči posnela pogodbo z bratrancem. Gledanost je poskočila.',
-            elseNews: 'Šov je končan. Zmagala je krava Liza, ki ima zdaj več sledilcev kot župan.',
+            elseNews: 'Šov je končan. Zmagal je golob s Prešernovega trga, ki ima zdaj več sledilcev kot župan.',
           },
         ],
       },
       {
         label: 'Zavrni',
         effect: { happy: -3 },
-        news: 'Šov bodo snemali v Zgornjih Žlampah. Naši so užaljeni, da niso dovolj zanimivi.',
+        news: 'Šov bodo snemali v Mariboru. Ljubljančani so užaljeni, da niso dovolj zanimivi.',
       },
     ],
   },
@@ -148,7 +147,7 @@ export const DILEMMAS = [
       {
         label: 'Ne zaupam svetovalcem',
         effect: {},
-        news: 'Zgornje Žlampe so najele istega svetovalca in dobile kolesarsko stezo do nikamor.',
+        news: 'Maribor je najel istega svetovalca in dobil kolesarsko stezo do nikamor.',
       },
     ],
   },
@@ -170,7 +169,7 @@ export const DILEMMAS = [
           {
             in: 1,
             effect: { happy: -8, envy: 4 },
-            news: 'Smeti se kopičijo pred občino. Vonj je dosegel Zgornje Žlampe, kar je edina dobra novica.',
+            news: 'Smeti se kopičijo pred občino. Vonj je dosegel Maribor, kar je edina dobra novica.',
           },
         ],
       },
@@ -202,7 +201,7 @@ export const DILEMMAS = [
           districtHappy: 5,
           modifier: { key: 'factory-angry', label: 'Užaljena tovarna', months: 3, monthlyBudget: -1500 },
         },
-        news: 'Tovarna {loc} je plačala kazen in se pritožila. Direktor je zagrozil s selitvijo v Žlampe.',
+        news: 'Tovarna {loc} je plačala kazen in se pritožila. Direktor je zagrozil s selitvijo v Maribor.',
       },
     ],
   },
@@ -300,7 +299,7 @@ export const DILEMMAS = [
   {
     id: 'mayor-statue',
     title: 'Kip župana',
-    text: 'Občinski svetniki predlagajo kip župana pred cerkvijo. »Iz hvaležnosti,« pravijo. In ker so na seznamu za razpis.',
+    text: 'Mestni svetniki predlagajo kip župana pred cerkvijo. »Iz hvaležnosti,« pravijo. In ker so na seznamu za razpis.',
     options: [
       {
         label: 'Skromno sprejmi',
@@ -326,7 +325,7 @@ export const DILEMMAS = [
     id: 'mushrooms',
     season: 'autumn',
     title: 'Gobarska vojna',
-    text: 'Gobarji iz Zgornjih Žlamp nam pobirajo jurčke {loc}. Domačini zahtevajo ukrepe.',
+    text: 'Gobarji iz Maribora nam pobirajo jurčke {loc}. Domačini zahtevajo ukrepe.',
     district: 'random',
     options: [
       {
@@ -337,7 +336,7 @@ export const DILEMMAS = [
           {
             in: 2,
             effect: { happy: -3, envy: 3 },
-            news: 'Žlampe so odgovorile s tablami »Samo za Žlampovce« na edini cesti do avtoceste.',
+            news: 'Maribor je odgovoril s tablami »Samo za Štajerce« na vseh pohorskih poteh.',
           },
         ],
       },
@@ -351,17 +350,17 @@ export const DILEMMAS = [
   {
     id: 'bus-line',
     title: 'Avtobusna linija',
-    text: 'Prevoznik bi ukinil edino avtobusno linijo. Ohrani jo lahko, če občina doplačuje 1.000 € na mesec.',
+    text: 'Prevoznik bi ukinil nočno avtobusno linijo. Ohrani jo lahko, če mesto doplačuje 1.000 € na mesec.',
     options: [
       {
         label: 'Ohrani avtobus',
         effect: { happy: 3, modifier: { key: 'bus', label: 'Doplačilo za avtobus', months: 6, monthlyBudget: -1000 } },
-        news: 'Avtobus ostaja. Še naprej bo vozil dvakrat na dan, obakrat ob napačni uri.',
+        news: 'Nočni avtobus ostaja. Še naprej bo vozil dvakrat na noč, obakrat ob napačni uri.',
       },
       {
         label: 'Ukini ga',
         effect: { happy: -6 },
-        news: 'Avtobusa ni več. Na postaji še vedno stoji nova klop. Za spomin.',
+        news: 'Nočnega avtobusa ni več. Na postaji še vedno stoji nova klop. Za spomin.',
       },
     ],
   },
@@ -384,27 +383,27 @@ export const DILEMMAS = [
   },
   {
     id: 'hayrack',
-    title: 'Kozolec',
-    text: 'Domačini {loc} bi podrli star kozolec, ki je kulturna dediščina, in tam parkirali traktor.',
+    title: 'Stara vila',
+    text: 'Investitor bi {loc} podrl staro vilo, ki je kulturna dediščina, in tam zgradil parkirno hišo.',
     district: 'random',
     options: [
       {
         label: 'Kdo bo pa vedel',
         effect: { districtHappy: 5 },
-        news: 'Kozolca {loc} ni več. Traktor je zadovoljen.',
+        news: 'Vile {loc} ni več. Parkirna hiša je že polna.',
         later: [
           {
             in: 2,
             chance: 0.6,
             effect: { affair: 8, budget: -4000 },
-            news: 'Zavod za varstvo dediščine je ugotovil, da kozolca {loc} ni več. Kazen: 4.000 €.',
+            news: 'Zavod za varstvo dediščine je ugotovil, da vile {loc} ni več. Kazen: 4.000 €.',
           },
         ],
       },
       {
-        label: 'Odkupi kozolec',
+        label: 'Odkupi vilo',
         effect: { budget: -7000, propaganda: 3, districtHappy: -2 },
-        news: 'Občina je odkupila kozolec {loc}. Zdaj ima kozolec in nobene ideje, kaj z njim.',
+        news: 'Mesto je odkupilo vilo {loc}. Zdaj ima vilo in nobene ideje, kaj z njo.',
       },
     ],
   },
@@ -611,7 +610,7 @@ export const DILEMMAS = [
       {
         label: 'Diskoteka!',
         effect: { districtHappy: -6, othersEnvy: 4, modifier: { key: 'disco', label: 'Najemnina diskoteke', months: 6, monthlyBudget: 1500 } },
-        news: 'V dvorani {loc} je diskoteka. Bas se sliši do Zgornjih Žlamp.',
+        news: 'V dvorani {loc} je diskoteka. Bas se sliši do Šmarne gore.',
       },
       {
         label: 'Šahovski krožek',
@@ -623,24 +622,24 @@ export const DILEMMAS = [
   {
     id: 'tourist-tax',
     title: 'Turistična taksa',
-    text: 'Svetniki predlagajo turistično takso za vse obiskovalce iz Zgornjih Žlamp.',
+    text: 'Svetniki predlagajo turistično takso za vse obiskovalce iz Maribora.',
     options: [
       {
         label: 'Uvedi takso',
-        effect: { modifier: { key: 'tourist-tax', label: 'Taksa za Žlampovce', months: 6, monthlyBudget: 800 } },
-        news: 'Taksa za Žlampovce velja. Prvi dan so pobrali 40 € in eno grožnjo.',
+        effect: { modifier: { key: 'tourist-tax', label: 'Taksa za Mariborčane', months: 6, monthlyBudget: 800 } },
+        news: 'Taksa za Mariborčane velja. Prvi dan so pobrali 40 € in eno grožnjo.',
         later: [
           {
             in: 1,
             effect: { envy: 4 },
-            news: 'Žlampe so uvedle takso za nas. Taksna vojna se je začela.',
+            news: 'Maribor je uvedel takso za nas. Taksna vojna se je začela.',
           },
         ],
       },
       {
         label: 'Ne bodimo smešni',
         effect: {},
-        news: 'Takse ne bo. Žlampovci še naprej parkirajo pred našo cerkvijo. Zastonj.',
+        news: 'Takse ne bo. Mariborčani še naprej parkirajo v centru. Zastonj.',
       },
     ],
   },
@@ -665,7 +664,7 @@ export const DILEMMAS = [
   {
     id: 'speed-camera',
     title: 'Radar',
-    text: 'Policija ponuja radar na glavni cesti. Kazni bi šle v občinski proračun.',
+    text: 'Policija ponuja radar na glavni cesti. Kazni bi šle v mestni proračun.',
     options: [
       {
         label: 'Postavi radar',
@@ -675,14 +674,14 @@ export const DILEMMAS = [
       {
         label: 'Ne nagajajmo ljudem',
         effect: { happy: 1 },
-        news: 'Radarja ne bo. Traktorji še naprej vozijo 25 km/h, kar je itak njihov maksimum.',
+        news: 'Radarja ne bo. Dostavniki še naprej vozijo 70 km/h po Slovenski, kar je itak njihov minimum.',
       },
     ],
   },
   {
     id: 'audit',
     title: 'Revizija',
-    text: 'Računsko sodišče napoveduje revizijo občinskih financ. Računovodkinja je bleda kot stena.',
+    text: 'Računsko sodišče napoveduje revizijo mestnih financ. Računovodkinja je bleda kot stena.',
     when: (s) => s.secret >= 15000,
     options: [
       {
@@ -734,8 +733,6 @@ export const DILEMMAS = [
   },
   {
     id: 'investor',
-    // The investor only comes once there are enough workers.
-    when: (s) => canBuildFactory(s),
     title: 'Investitor',
     text: 'Tuji investitor bi {loc} zgradil tovarno. Pravi, da prinaša delovna mesta in »majhen vonj«.',
     district: 'random',
@@ -748,7 +745,7 @@ export const DILEMMAS = [
       {
         label: 'Ne pri nas',
         effect: { districtHappy: 4 },
-        news: 'Investitor je odšel v Zgornje Žlampe. Tam so ga sprejeli z godbo.',
+        news: 'Investitor je odšel v Maribor. Tam so ga sprejeli z godbo.',
       },
     ],
   },
@@ -787,7 +784,7 @@ export const DILEMMAS = [
       {
         label: 'Letos ga ne bo',
         effect: { happy: -6, envy: 4 },
-        news: 'Božičnega sejma letos ne bo. Občani hodijo na sejem v Zgornje Žlampe in se vračajo slabe volje.',
+        news: 'Božičnega sejma letos ne bo. Meščani hodijo na sejem v Maribor in se vračajo slabe volje.',
       },
     ],
   },
@@ -847,12 +844,12 @@ export const DILEMMAS = [
     id: 'plow-contract',
     season: 'winter',
     title: 'Kdo bo plužil?',
-    text: 'Za pluženje sta se prijavila dva: bratranec s starim traktorjem in resen ponudnik iz Zgornjih Žlamp.',
+    text: 'Za pluženje sta se prijavila dva: bratranec s starim tovornjakom in resen ponudnik iz Maribora.',
     options: [
       {
         label: 'Bratranec',
         effect: { secret: 5000, affair: 5 },
-        news: 'Pluženje je dobil bratranec. Traktor je star, a cena je moderna.',
+        news: 'Pluženje je dobil bratranec. Tovornjak je star, a cena je moderna.',
         later: [
           {
             in: 1,
@@ -863,9 +860,9 @@ export const DILEMMAS = [
         ],
       },
       {
-        label: 'Ponudnik iz Žlamp',
+        label: 'Ponudnik iz Maribora',
         effect: { budget: -3000, happy: 2, envy: 4 },
-        news: 'Naše ceste pluži Žlampovec. Ceste so čiste, ponos pa ranjen.',
+        news: 'Naše ceste pluži Mariborčan. Ceste so čiste, ponos pa ranjen.',
       },
     ],
   },
@@ -886,7 +883,7 @@ export const DILEMMAS = [
             effect: { propaganda: 8, budget: 5000 },
             news: 'Zmaga! {Obcina} je najlepše urejen kraj. Nagrado so porabili za nove rože.',
             elseEffect: { envy: 5 },
-            elseNews: 'Zmagale so Zgornje Žlampe. Spet. Komisija je bila menda na kosilu pri njihovem županu.',
+            elseNews: 'Zmagal je Maribor. Spet. Komisija je bila menda na kosilu pri njihovem županu.',
           },
         ],
       },
@@ -911,7 +908,7 @@ export const DILEMMAS = [
     id: 'swimming-pool',
     season: 'summer',
     title: 'Kopališče',
-    text: 'Vroče je. Občani zahtevajo kopališče, saj ga imajo v Zgornjih Žlampah. Seveda.',
+    text: 'Vroče je. Meščani zahtevajo novo kopališče, saj ga imajo v Mariboru. Seveda.',
     options: [
       {
         label: 'Uredi kopališče',
@@ -958,7 +955,7 @@ export const DILEMMAS = [
         effect: { budget: -3000, happy: 6 },
         news: 'Mošt je krščen v vino. Župan je bil boter, pevski zbor je bil glasnejši kot ponavadi.',
         later: [
-          { in: 1, chance: 0.5, effect: { propaganda: -2 }, news: 'Po martinovanju so v občinski upravi trije na bolniški. Iz »zdravstvenih razlogov«.' },
+          { in: 1, chance: 0.5, effect: { propaganda: -2 }, news: 'Po martinovanju so v mestni upravi trije na bolniški. Iz »zdravstvenih razlogov«.' },
         ],
       },
       { label: 'Ne pijem', effect: { happy: -3 }, news: 'Župan je zavrnil martinovanje. Vinarji so ga prekrstili v »tistega, ki ne pije«.' },
@@ -985,7 +982,7 @@ export const DILEMMAS = [
     id: 'kpk',
     special: 'kpk',
     title: 'Preiskava KPK',
-    text: 'Komisija za preprečevanje korupcije je začela preiskavo občinskih razpisov. Preiskovalci so že na hodniku in sprašujejo, kje je stranišče in kje so računi.',
+    text: 'Komisija za preprečevanje korupcije je začela preiskavo mestnih razpisov. Preiskovalci so že na hodniku in sprašujejo, kje je stranišče in kje so računi.',
     options: [
       {
         label: 'Prenesi denar k teti',
@@ -996,7 +993,7 @@ export const DILEMMAS = [
             in: 1,
             chance: 0.55,
             effect: { affair: -10 },
-            news: 'Preiskovalci KPK niso našli ničesar. Županova teta si je kupila nov traktor.',
+            news: 'Preiskovalci KPK niso našli ničesar. Županova teta si je kupila novo jahto.',
             elseEffect: { secretShare: -1, affair: 25 },
             elseNews: 'Preiskovalci so obiskali še teto. Skrivni račun je zaplenjen, teta pa je ob kavi vse povedala.',
           },

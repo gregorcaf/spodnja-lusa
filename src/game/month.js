@@ -41,7 +41,7 @@ export function advanceMonth(state) {
     clampCitizen(c);
   }
   const taxNews = applyMonthlyTax(state);
-  // Clinic, shops, a missing cemetery and the September harvest (before the month changes).
+  // Clinic and shops (before the month changes).
   const serviceNews = applyMonthlyServices(state);
   tickMayorCooldowns(state);
   state.propaganda = Math.max(0, state.propaganda - m.propagandaDecay);
@@ -79,7 +79,6 @@ export function advanceMonth(state) {
       houses: income.houses,
       rate: income.rate,
       business: income.business,
-      harvest: income.harvest,
       education: income.education,
       total: income.total,
     },

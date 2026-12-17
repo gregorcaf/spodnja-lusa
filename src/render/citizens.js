@@ -3,7 +3,8 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { SIZE, idx, inBounds, isWalkable, districtOf, activeDistricts } from '../game/map.js';
+import { W, H, idx, inBounds, isWalkable, districtOf, activeDistricts, landmarkById } from '../game/map.js';
+import { SPOTS } from '../maps/ljubljana.js';
 import { moodOf } from '../game/stats.js';
 import { seasonOf } from '../game/seasons.js';
 import { population, startPopulation } from '../game/population.js';
@@ -20,14 +21,23 @@ const MOOD_COLORS = {
 };
 
 const RIOT_COLOR = new THREE.Color('#ff2a1a');
-const CHURCH_POS = new THREE.Vector3(-1.5, 0, -1.5);
-const PROTEST_CENTER = new THREE.Vector3(0, 0, 0);
+let protestCenter = null;
 
-/** Random standing spot on the plus-shaped main crossroads (world x/z within the two-lane roads). */
-function randomProtestSpot() {
-  const along = (Math.random() * 2 - 1) * 2.6;
-  const across = (Math.random() * 2 - 1) * 0.85;
-  return Math.random() < 0.5 ? new THREE.Vector3(along, 0, across) : new THREE.Vector3(across, 0, along);
+/** Where protests gather: the square in front of the parliament (on the nearest road). */
+function protestCenterWorld(layer) {
+  if (!protestCenter) {
+    const l = landmarkById(SPOTS.protest);
+    const t = layer.nearestWalkableTile(l ? l.x : Math.floor(W / 2), l ? l.y : Math.floor(H / 2));
+    protestCenter = tileToWorld(t.x, t.y);
+  }
+  return protestCenter;
+}
+
+/** Random standing spot around the protest square. */
+function randomProtestSpot(center) {
+  const a = Math.random() * Math.PI * 2;
+  const r = 0.3 + Math.random() * 1.1;
+  return new THREE.Vector3(center.x + Math.cos(a) * r, center.y, center.z + Math.sin(a) * r);
 }
 
 // Distance of the pavement's middle from the tile centre.
@@ -51,12 +61,12 @@ export class CitizenLayer {
     for (const c of game.state.citizens) this.addFigure(c);
   }
 
-  /** A figure for a named citizen (also used when newcomers move into a hamlet). */
+  /** A figure for a named citizen. */
   addFigure(c) {
     {
       const fig = createFigure();
       fig.hit.userData.citizenId = c.id;
-      const start = this.randomRoadTile(c.home) || { x: 15, y: 15 };
+      const start = this.randomRoadTile(c.home) || this.randomRoadTile(null);
       const f = {
         id: c.id,
         ...fig,
@@ -71,7 +81,7 @@ export class CitizenLayer {
         phase: Math.random() * Math.PI * 2,
         speedJitter: 0.8 + Math.random() * 0.4,
         spot: null, // where to stand while partying / protesting
-        protestSpot: randomProtestSpot(),
+        protestSpot: null, // chosen when the first protest starts
       };
       this.sidePoint(start.x, start.y, f, f.pos);
       f.group.position.copy(f.pos);
@@ -90,7 +100,8 @@ export class CitizenLayer {
    */
   syncExtras(state) {
     const p = CONFIG.population;
-    const want = Math.max(0, Math.min(p.maxExtraWalkers, Math.floor((population(state) - startPopulation()) / p.extraWalkerEvery)));
+    const grown = Math.floor(Math.max(0, population(state) - startPopulation(state)) / p.extraWalkerEvery);
+    const want = Math.min(p.maxExtraWalkers, p.baseWalkers + grown);
     this.extras ??= [];
     while (this.extras.length > want) this.group.remove(this.extras.pop().group);
     while (this.extras.length < want) {
@@ -195,7 +206,9 @@ export class CitizenLayer {
   /** The figure's spot on the pavement of tile (x, y). */
   sidePoint(x, y, f, target = new THREE.Vector3()) {
     tileToWorld(x, y, target);
-    const d = SIDEWALK + f.lane;
+    // On the city's own streets the pavement is the edge of the real street, not of the tile.
+    const street = inBounds(x, y) && this.game.state.grid[idx(x, y)].street;
+    const d = (street ? 0.09 : SIDEWALK) + f.lane;
     target.x += f.side.x * d;
     target.z += f.side.z * d;
     return target;
@@ -207,20 +220,32 @@ export class CitizenLayer {
 
   randomRoadTile(district) {
     const tiles = [];
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
         if (this.walkable(x, y) && (district == null || districtOf(x, y) === district)) tiles.push({ x, y });
       }
     }
     return tiles.length ? tiles[Math.floor(Math.random() * tiles.length)] : null;
   }
 
+  /** Closest walkable tile to a tile position. */
+  nearestWalkableTile(tx, ty) {
+    for (let r = 0; r < Math.max(W, H); r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) === r && this.walkable(tx + dx, ty + dy)) return { x: tx + dx, y: ty + dy };
+        }
+      }
+    }
+    return { x: tx, y: ty };
+  }
+
   /** Closest walkable tile to a world position, preferring the citizen's home district. */
   nearestWalkable(wx, wz, home = null) {
     let best = null;
     let bestScore = Infinity;
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
         if (!this.walkable(x, y)) continue;
         const c = tileToWorld(x, y);
         let score = Math.hypot(c.x - wx, c.z - wz);
@@ -342,9 +367,11 @@ export class CitizenLayer {
       f.center = site;
       this.routeTo(f, site, f.spot);
     } else if (mode === 'protest') {
-      // Everyone gathers on the main crossroads next to the church.
+      // Everyone gathers on Trg republike, in front of the parliament.
+      const center = protestCenterWorld(this);
+      f.protestSpot ??= randomProtestSpot(center);
       f.spot = f.protestSpot;
-      this.routeTo(f, PROTEST_CENTER, f.spot);
+      this.routeTo(f, center, f.spot);
     } else {
       f.spot = null; // planWander() walks back to the nearest road
     }
@@ -390,8 +417,6 @@ export class CitizenLayer {
   /** @param speedMul game speed (1×/2×/3×) – everyone walks faster when time runs faster */
   update(dt, hoveredId = null, selectedId = null, threat = null, speedMul = 1) {
     this.threat = threat;
-    // Newcomers (hamlets) get their figures.
-    for (let i = this.figures.length; i < this.game.state.citizens.length; i++) this.addFigure(this.game.state.citizens[i]);
     this.time += dt;
     const state = this.game.state;
     // Deep snow from the lever slows people down a lot, ordinary winter a little.
@@ -468,8 +493,9 @@ export class CitizenLayer {
         f.inner.position.y = Math.abs(Math.sin(beat)) * (kind === 'contest' ? 0.09 : kind === 'holiday' ? 0.05 : 0.015);
         f.inner.rotation.z = Math.sin(beat) * (kind === 'assembly' ? 0.15 : 0.08);
       } else if (f.mode === 'protest') {
-        // Face the church, wave the sign; rioters jump around angrily.
-        f.group.rotation.y = Math.atan2(CHURCH_POS.x - f.pos.x, CHURCH_POS.z - f.pos.z);
+        // Face the parliament, wave the sign; rioters jump around angrily.
+        const center = protestCenterWorld(this);
+        f.group.rotation.y = Math.atan2(center.x - f.pos.x, center.z - f.pos.z);
         const beat = this.time * (rioting ? 9 : 4) + f.phase;
         f.inner.position.y = Math.abs(Math.sin(beat)) * (rioting ? 0.1 : 0.03);
         f.inner.rotation.z = Math.sin(beat) * (rioting ? 0.25 : 0.1);

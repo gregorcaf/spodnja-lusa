@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { setLandscape, FACTORY_CHIMNEY } from './models.js';
 import { tileToWorld } from './coords.js';
-import { SIZE, idx } from '../game/map.js';
+import { W, H, idx } from '../game/map.js';
 import { BURNABLE } from '../game/unrest.js';
 
 const MAX_FIRES = 2;
@@ -51,8 +51,8 @@ export class Effects {
     });
     if (!rioting || this.fires.length >= MAX_FIRES) return;
     const candidates = [];
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
         if (BURNABLE.includes(state.grid[idx(x, y)].type) && !this.fires.some((f) => f.x === x && f.y === y)) {
           candidates.push({ x, y });
         }
@@ -282,7 +282,7 @@ export class Effects {
     if (g.kind === 'holiday') {
       for (const [i, f] of this.flags.entries()) f.rotation.z = Math.sin(time * 4 + i) * 0.3;
       if (g.timer <= 0) {
-        // Fireworks over the church.
+        // Fireworks over Prešernov trg.
         const at = new THREE.Vector3(c.x + (Math.random() - 0.5) * 3, 2.6 + Math.random() * 1.2, c.z + (Math.random() - 0.5) * 3);
         const palette = [['#ff4d4d', '#ffd93d'], ['#4dd2ff', '#ffffff'], ['#7dff6b', '#ff7bd5'], ['#ffffff', '#2456b4', '#d8262e']];
         this.burst(at, 26, 1.6, palette[Math.floor(Math.random() * palette.length)]);
@@ -351,8 +351,8 @@ export class Effects {
     this.factorySmokeTimer -= dt;
     if (this.factorySmokeTimer > 0) return;
     this.factorySmokeTimer = 0.35;
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
         const tile = state.grid[idx(x, y)];
         // A chimney filter (upgrade) ends the smoke.
         if (tile.type !== 'factory' || tile.upgrades?.includes('filter')) continue;

@@ -18,12 +18,9 @@ test('razpis za bratranca fills the secret account and raises the affair risk', 
   assert.equal(s.budget, 150000 - c.cost);
 });
 
-test('the party needs a firehouse and lowers the affair risk', () => {
+test('the concert lowers the affair risk, one at a time', () => {
   const game = newGame();
   const s = game.state;
-  assert.equal(game.useLever('party').reason, LEVER_ERRORS.noFirehouse);
-  const spot = findTile(s, 'grass');
-  game.act('firehouse', spot.x, spot.y);
   s.affair = 40;
   assert.ok(game.useLever('party').ok);
   assert.equal(s.affair, 40 + CONFIG.levers.party.affair);
@@ -104,16 +101,10 @@ test('the local holiday lowers envy for everyone, then waits a year', () => {
   assert.equal(s.modifiers.find((m) => m.blockLever === 'holiday').months, CONFIG.levers.holiday.cooldown);
 });
 
-test('the firefighting contest needs a firehouse and turns envy outward', () => {
+test('the derby against Maribor turns envy outward', () => {
   const game = newGame();
   const s = game.state;
   s.budget = 1e7;
-  const hadStation = s.grid.some((t) => t.type === 'firehouse');
-  if (!hadStation) {
-    assert.equal(game.useLever('contest').ok, false);
-    const p = findTile(s, 'grass');
-    game.act('firehouse', p.x, p.y);
-  }
   for (const c of s.citizens) c.envy = 50;
   const res = game.useLever('contest');
   assert.ok(res.ok, res.reason);

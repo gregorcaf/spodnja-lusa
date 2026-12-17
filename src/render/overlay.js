@@ -1,7 +1,8 @@
 // Envy map: tints each district by its citizens' average envy (green → red).
 
 import * as THREE from 'three';
-import { CORE_SIZE, PLOT_SIZE, districtCenter } from '../game/map.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { W, H, districtOf } from '../game/map.js';
 import { districtStats } from '../game/stats.js';
 import { tileToWorld } from './coords.js';
 
@@ -20,7 +21,7 @@ export class EnvyOverlay {
     this.group = new THREE.Group();
     this.group.visible = false;
     scene.add(this.group);
-    this.planes = new Map(); // district id -> plane (created when the district exists)
+    this.planes = new Map(); // district id -> mesh covering its tiles (created on first use)
   }
 
   get visible() {
@@ -33,16 +34,21 @@ export class EnvyOverlay {
 
   plane(id) {
     if (!this.planes.has(id)) {
-      // Quarters are half the core wide, hamlets one plot.
-      const size = (id < 4 ? CORE_SIZE / 2 : PLOT_SIZE) - 0.08;
+      const parts = [];
+      const p = new THREE.Vector3();
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (districtOf(x, y) !== id) continue;
+          tileToWorld(x, y, p);
+          parts.push(new THREE.PlaneGeometry(0.98, 0.98).rotateX(-Math.PI / 2).translate(p.x, p.y + 0.12, p.z));
+        }
+      }
       const mat = new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.42, depthWrite: false });
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
-      p.rotation.x = -Math.PI / 2;
-      const c = districtCenter(id);
-      tileToWorld(c.x, c.y, p.position).y = 0.09;
-      p.renderOrder = 5;
-      this.group.add(p);
-      this.planes.set(id, p);
+      const mesh = new THREE.Mesh(parts.length ? mergeGeometries(parts) : new THREE.BufferGeometry(), mat);
+      for (const g of parts) g.dispose();
+      mesh.renderOrder = 5;
+      this.group.add(mesh);
+      this.planes.set(id, mesh);
     }
     return this.planes.get(id);
   }

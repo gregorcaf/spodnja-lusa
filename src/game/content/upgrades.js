@@ -37,7 +37,7 @@ export const UPGRADES = {
     { id: 'caretaker', name: 'Hišnik', desc: 'Popravi vse. Čez tri tedne.', cost: 4000, effect: { districtHappy: 3 }, monthly: -150, decor: 'booth' },
   ],
   clinic: [
-    { id: 'ambulance', name: 'Reševalno vozilo', desc: 'Prihod v 8 minutah. Po glavni cesti, če ni traktorja.', cost: 18000, effect: { happy: 3 }, monthly: -300, decor: 'ambulance' },
+    { id: 'ambulance', name: 'Reševalno vozilo', desc: 'Prihod v 8 minutah. Po Slovenski, če ni zastoja.', cost: 18000, effect: { happy: 3 }, monthly: -300, decor: 'ambulance' },
     { id: 'pharmacy', name: 'Lekarna', desc: 'Zdravila brez vožnje v mesto. Nasveti zastonj, tudi nezaželeni.', cost: 9000, effect: { districtHappy: 3 }, monthly: 400, decor: 'pharmacy' },
   ],
   police: [
@@ -48,13 +48,17 @@ export const UPGRADES = {
     { id: 'bakery', name: 'Domača pekarna', desc: 'Kruh ob šestih zjutraj. Vrsta ob petih.', cost: 5000, effect: { districtHappy: 3 }, monthly: 250, decor: 'bakery' },
     { id: 'parking', name: 'Parkirišče', desc: 'Pet mest. Štiri zaseda isti sosed.', cost: 4000, effect: { districtHappy: 1, othersEnvy: 1 }, monthly: 150, decor: 'parking' },
   ],
-  vineyard: [
-    { id: 'cellar', name: 'Zidanica', desc: 'Za degustacije. In sestanke, o katerih ni zapisnika.', cost: 7000, effect: { districtHappy: 2, affair: 2 }, monthly: 300, decor: 'cellar' },
-    { id: 'klopotec', name: 'Klopotec', desc: 'Odganja ptice. In sosede, ki bi radi spali.', cost: 1500, effect: { districtHappy: 2, happy: 1 }, decor: 'klopotec' },
+  garage: [
+    { id: 'charger', name: 'Polnilnice', desc: 'Za električne avtomobile. Zasedajo jih bencinarji.', cost: 6000, effect: { districtHappy: 2 }, monthly: 200, decor: 'charger' },
+    { id: 'roofgarden', name: 'Vrt na strehi', desc: 'Paradižniki z razgledom. Avtomobili spodaj dišijo po baziliki.', cost: 8000, effect: { districtHappy: 3, othersEnvy: 1 }, decor: 'roofgarden' },
   ],
-  cemetery: [
-    { id: 'chapel', name: 'Mrliška vežica', desc: 'Dostojno slovo. In parkirišče, ki ga je zmanjkalo že na otvoritvi.', cost: 9000, effect: { districtHappy: 3 }, monthly: -100, decor: 'chapel' },
-    { id: 'candles', name: 'Sveče za vse svete', desc: 'Pokopališče ponoči sveti kot letališče. Tradicija je tradicija.', cost: 2000, effect: { happy: 2 }, decor: 'candles' },
+  bikes: [
+    { id: 'ebikes', name: 'Električna kolesa', desc: 'Tudi na Rožnik brez znoja. Navzdol še hitreje.', cost: 5000, effect: { happy: 1 }, monthly: -100, decor: 'ebikes' },
+    { id: 'repair', name: 'Servisni kotiček', desc: 'Tlačilka in ključ. Ključ je že izginil.', cost: 1500, effect: { districtHappy: 2 }, decor: 'repair' },
+  ],
+  apartments: [
+    { id: 'quiet', name: 'Hišni red v 7 jezikih', desc: 'Po 22. uri tišina. Turisti mislijo, da je to vabilo.', cost: 2000, effect: { districtHappy: 3 }, decor: 'quiet' },
+    { id: 'rooftop', name: 'Strešni bar', desc: 'Razgled na grad, cene na luno.', cost: 9000, effect: { districtHappy: -2, othersEnvy: 2 }, monthly: 600, decor: 'rooftop' },
   ],
   kindergarten: [
     { id: 'sandbox', name: 'Peskovnik', desc: 'Pesek povsod. Tudi v čevljih staršev.', cost: 2000, effect: { districtHappy: 2 }, decor: 'sandbox' },
@@ -71,9 +75,5 @@ export const UPGRADES = {
   faculty: [
     { id: 'lab', name: 'Raziskovalni laboratorij', desc: 'Evropski projekti. Poročila so daljša od rezultatov.', cost: 30000, effect: { districtHappy: 2 }, monthly: 1500, decor: 'lab' },
     { id: 'honorary', name: 'Častni doktorat županu', desc: 'Za izjemen prispevek k znanosti. Katerikoli.', cost: 5000, effect: { propaganda: 4, othersEnvy: 3, affair: 1 }, decor: 'statueSmall' },
-  ],
-  church: [
-    { id: 'tower', name: 'Obnova zvonika', desc: 'Zvonik zasije. Župnik v pridigi omeni župana.', cost: 6000, effect: { happy: 3, propaganda: 2 }, decor: 'goldTower' },
-    { id: 'lights', name: 'Osvetlitev cerkve', desc: 'Ponoči jo vidijo celo v Zgornjih Žlampah. Prav.', cost: 4000, effect: { happy: 2, envy: -2 }, monthly: -100, decor: 'spotlight' },
   ],
 };

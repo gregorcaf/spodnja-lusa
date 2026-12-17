@@ -2,14 +2,16 @@
 // CONFIG is a live object: game logic reads it on every action, the dev panel mutates it.
 
 export const DEFAULT_CONFIG = {
-  // Population comes from housing: a house is 1 household, a block of flats several.
+  // Population: the existing city has its real residents; new buildings add households
+  // (a house tile is 1 household, a block of flats several). Households pay the tax.
   population: {
-    perHousehold: 4, // residents per household
+    perHousehold: 100, // residents per household in a new building (a tile is a whole street)
+    urbanPerHousehold: 14000, // residents of the existing city that count as one tax household
     flatsHouseholds: 5, // households in one block of flats
     towerHouseholds: 12, // households in one tower block
-    factoryMin: 120, // a factory needs workers
-    extraWalkerEvery: 25, // one extra (anonymous) walker per this many new residents
-    maxExtraWalkers: 12, // the streets should feel alive, not crowded
+    extraWalkerEvery: 500, // one extra (anonymous) walker per this many new residents
+    maxExtraWalkers: 70, // the streets should feel alive, not crowded
+    baseWalkers: 45, // anonymous people on the streets from the start (a city, not a village)
   },
 
   // Household tax, set by the player in the sidebar.
@@ -23,14 +25,14 @@ export const DEFAULT_CONFIG = {
     lowBelow: 150, // "low" tax: happy thoughts
     highAt: 450, // "high" tax: angry thoughts
     veryHighAt: 600, // "very high": angry news, extra envy, bigger protests
-    veryHighEnvy: 1, // extra monthly envy ("in Žlampe it's cheaper")
+    veryHighEnvy: 1, // extra monthly envy ("in Maribor it's cheaper")
     protestBoost: 15, // more citizens join a protest when the tax is very high
   },
 
   economy: {
     startBudget: 150000,
     baseIncome: 6000, // € per month
-    baseCost: 7000, // salaries and coffee for the municipal office
+    baseCost: 9000, // salaries and coffee for the city hall (the city's own streets included)
   },
 
   // Cost, monthly upkeep, monthly income and construction effects
@@ -51,8 +53,10 @@ export const DEFAULT_CONFIG = {
     clinic: { cost: 90000, upkeep: 1500, homeHappy: 6, envyElse: 1, allHappy: 4 }, // everyone uses it: hardly any envy
     police: { cost: 50000, upkeep: 1200, income: 600, homeHappy: -2, envyElse: 2, allHappy: 0 }, // fines bring a little money
     shop: { cost: 20000, upkeep: 0, income: 500, homeHappy: 5, envyElse: 2, allHappy: 0 },
-    vineyard: { cost: 15000, upkeep: 100, homeHappy: 3, envyElse: 2, allHappy: 0 },
-    cemetery: { cost: 25000, upkeep: 300, homeHappy: -5, envyElse: -3, allHappy: 0 }, // the others are glad it isn't theirs
+    // City buildings: parking fees, bikes for everyone, and tourists who pay well but annoy the neighbours.
+    garage: { cost: 70000, upkeep: 300, income: 1200, homeHappy: 6, envyElse: 3, allHappy: 0 },
+    bikes: { cost: 12000, upkeep: 200, homeHappy: 3, envyElse: 1, allHappy: 1 },
+    apartments: { cost: 40000, upkeep: 0, income: 1800, homeHappy: -5, envyElse: 3, allHappy: 0 },
     // Education ladder (see education.js): each step needs the previous one.
     kindergarten: { cost: 30000, upkeep: 400, homeHappy: 6, envyElse: 3, allHappy: 0 },
     school: { cost: 70000, upkeep: 900, homeHappy: 7, envyElse: 4, allHappy: 1 },
@@ -62,22 +66,16 @@ export const DEFAULT_CONFIG = {
 
   // Education: the higher the highest working step, the more each household brings in.
   education: {
-    minPop: { kindergarten: 60, school: 100, highschool: 180, faculty: 280 },
     perHousehold: [0, 15, 40, 80, 140], // € per household per month, by level 0–4
   },
 
   // Special rules of the public buildings.
   services: {
-    clinicMin: 160, // residents needed before a doctor agrees to come
     clinicMonthlyHappy: 1, // everyone, every month, while a clinic works (more clinics don't add up)
     policeVandalismShare: 0.5, // protest vandalism costs only this share with a police station
     shopMonthlyHappy: 0.5, // residents of a district with a shop ("no need to drive to town")
-    vineyardHarvest: 8000, // € per vineyard at the end of September
-    vineyardHarvestAffair: 1.5, // per vineyard: "wine tastings" with the right people
-    vineyardPartyBonus: 0.15, // the party works this much better per vineyard …
-    vineyardPartyMax: 3, // … counting at most this many
-    cemeteryNeededAt: 140, // residents: from here on, a municipality without a cemetery grumbles
-    cemeteryMissingHappy: -1.5, // monthly, for everyone, while there is none
+    bikesMonthlyHappy: 0.4, // residents of a district with a bike-share station
+    apartmentsMonthlyEnvy: 0.6, // per tourist-apartment building: its neighbours grumble about the suitcases
   },
 
   // Demolition: single cost, effect depends on what is demolished
@@ -96,8 +94,9 @@ export const DEFAULT_CONFIG = {
       clinic: { homeHappy: -8, envyElse: 0, allHappy: -4 },
       police: { homeHappy: 2, envyElse: -1, allHappy: 0 }, // nobody misses the radar
       shop: { homeHappy: -6, envyElse: -1, allHappy: 0 },
-      vineyard: { homeHappy: -4, envyElse: -1, allHappy: 0 },
-      cemetery: { homeHappy: 4, envyElse: 3, allHappy: -2 }, // relief at home, worry everywhere else
+      garage: { homeHappy: -5, envyElse: -2, allHappy: 0 },
+      bikes: { homeHappy: -3, envyElse: 0, allHappy: -1 },
+      apartments: { homeHappy: 6, envyElse: -1, allHappy: 0 }, // the neighbours finally sleep
       kindergarten: { homeHappy: -6, envyElse: -1, allHappy: -1 },
       school: { homeHappy: -8, envyElse: -2, allHappy: -2 },
       highschool: { homeHappy: -6, envyElse: -3, allHappy: -2 },
@@ -106,8 +105,8 @@ export const DEFAULT_CONFIG = {
   },
 
   envy: {
-    multiplier: 1, // global envy strength
-    oppositeMultiplier: 1.3, // diagonally opposite district
+    multiplier: 0.3, // global envy strength (17 districts: most citizens live somewhere else)
+    rivalMultiplier: 1.3, // districts that are especially envious of the one that got something
   },
 
   month: {
@@ -153,20 +152,20 @@ export const DEFAULT_CONFIG = {
     minister: { cost: 40000, payout: 70000, chance: 0.7, delay: 2 },
     // Once a year: the whole municipality celebrates together.
     holiday: { cost: 10000, envyReduction: 15, happiness: 4, propaganda: 3, cooldown: 12, duration: 16 },
-    // Firefighting contest against Zgornje Žlampe: envy turns outward, the result is a gamble.
+    // The football derby against Maribor in Stožice: envy turns outward, the result is a gamble.
     contest: {
       cost: 3000,
       duration: 14, // seconds the contest is shown on the map
       envyReduction: 8,
       decay: 0.75,
       recovery: 0.05,
-      winBase: 0.35, // win chance with one firehouse …
-      winPerFirehouse: 0.1, // … plus this per extra working firehouse
+      winBase: 0.45, // win chance …
+      winPerFirehouse: 0.1, // … plus twice this once Stožice are finished (projects)
       winMax: 0.75,
       winHappy: 5,
       winPropaganda: 3,
       loseHappy: -2,
-      brawlChance: 0.15, // a fight with the Žlampe team
+      brawlChance: 0.15, // a fight with the Maribor team
       brawlAffair: 4,
       brawlCost: 1500,
     },
@@ -189,8 +188,7 @@ export const DEFAULT_CONFIG = {
     protestVandalism: 2000, // € per protest month (graffiti, broken benches)
     protestDamageChance: 0.35, // chance per protest month to topple a statue or tear up a road
     extraAffairDecay: 3, // media lose interest faster during unrest
-    // Unhappiness alone also brings people onto the street (support = citizens on the mayor's side, of 25).
-    // Shares of the named citizens on the mayor's side (the sample grows with every hamlet).
+    // Unhappiness alone also brings people onto the street (support = named citizens on the mayor's side).
     // (Simulated: at 32 %/16 % even an active mayor got 10/30 early elections; at 24 %/12 % about 2/30.)
     supportProtestAtMost: 0.24,
     supportRiotAtMost: 0.12,
@@ -213,6 +211,7 @@ export const DEFAULT_CONFIG = {
   },
 
   citizens: {
+    perDistrict: 2, // named citizens living in each district
     walkSpeed: 1.1, // tiles per second
     snowSpeedFactor: 0.45,
     homeBias: 0.85, // preference for staying in the home district
@@ -226,11 +225,11 @@ export const DEFAULT_CONFIG = {
   construction: {
     months: {
       house: 0.12, roundabout: 0.3, firehouse: 0.3, hall: 0.45, inn: 0.25, factory: 0.4, flats: 0.35, tower: 0.55,
-      clinic: 0.45, police: 0.3, shop: 0.2, vineyard: 0.15, cemetery: 0.2,
+      clinic: 0.45, police: 0.3, shop: 0.2, garage: 0.4, bikes: 0.1, apartments: 0.3,
       kindergarten: 0.25, school: 0.4, highschool: 0.45, faculty: 0.6,
     },
     ribbonWindow: 0.7, // game-months the ribbon waits for the mayor
-    ribbonPropaganda: { roundabout: 4, firehouse: 3, hall: 5, inn: 2, factory: 3, flats: 2, tower: 3, clinic: 5, police: 2, shop: 2, vineyard: 1, cemetery: 1, kindergarten: 2, school: 3, highschool: 3, faculty: 5 },
+    ribbonPropaganda: { roundabout: 4, firehouse: 3, hall: 5, inn: 2, factory: 3, flats: 2, tower: 3, clinic: 5, police: 2, shop: 2, garage: 3, bikes: 2, apartments: 1, kindergarten: 2, school: 3, highschool: 3, faculty: 5 },
     ribbonDistrictHappy: 3,
     missedDistrictHappy: -2,
   },
@@ -245,14 +244,6 @@ export const DEFAULT_CONFIG = {
     campaignShakePropaganda: 1,
     listenWishChance: 0.35, // listening sometimes turns into a wish
     listenHappy: 2,
-  },
-
-  // Buying land around the municipality: each plot becomes a new hamlet ("zaselek").
-  hamlets: {
-    basePrice: 80000,
-    priceStep: 40000, // each next plot costs this much more
-    newCitizens: 3, // named citizens moving in with the first families
-    othersEnvy: 3, // the old quarters are a bit jealous of all the attention
   },
 
   // Live events on the map (bear, tractor, wedding, fire, journalist).

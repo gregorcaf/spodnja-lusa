@@ -1,11 +1,11 @@
 // Isometric orthographic camera: wheel zoom, drag to pan (left or right button), animated 90° rotation.
 
 import * as THREE from 'three';
+import { mapHalfSize } from './coords.js';
 
 const ELEVATION = Math.atan(1 / Math.SQRT2); // classic isometric angle (~35.26°)
-const DISTANCE = 40;
+const DISTANCE = 120; // far enough that the whole map stays in front of the camera
 const VIEW_HEIGHT = 16.5; // world units visible vertically at zoom 1
-const PAN_LIMIT = 18; // the map now reaches ±16 with the hamlets around it
 // A left press only becomes a pan after this many pixels, so ordinary clicks stay clicks
 // (the scene ignores a click that moved more than this, see scene.js).
 const DRAG_THRESHOLD = 6;
@@ -13,10 +13,11 @@ const DRAG_THRESHOLD = 6;
 export class CameraController {
   constructor(dom) {
     this.dom = dom;
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
     this.target = new THREE.Vector3(0, 0, 0);
-    // Looking from the north-west: the sun is behind the village, so shadows fall towards the viewer.
-    this.azimuth = (5 * Math.PI) / 4;
+    // Looking from the south-east: the castle hill and the Alps behind it, like the postcards.
+    // (The sun stays in the south-east, so its shadows fall away from the viewer.)
+    this.azimuth = 0; // from the south: north is up, like on a map
     this.goalAzimuth = this.azimuth;
     this.camera.zoom = 1;
     this.panning = false;
@@ -41,6 +42,15 @@ export class CameraController {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Moves the view to a point (and optionally a zoom) at once. */
+  lookAt(point, zoom = null) {
+    this.target.set(point.x, 0, point.z);
+    if (zoom) {
+      this.camera.zoom = zoom;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   rotate(dir) {
     this.goalAzimuth += (dir * Math.PI) / 2;
   }
@@ -48,7 +58,7 @@ export class CameraController {
   onWheel(e) {
     e.preventDefault();
     const z = this.camera.zoom * Math.exp(-e.deltaY * 0.0015);
-    this.camera.zoom = THREE.MathUtils.clamp(z, 0.35, 4);
+    this.camera.zoom = THREE.MathUtils.clamp(z, 0.25, 4);
     this.camera.updateProjectionMatrix();
   }
 
@@ -80,8 +90,10 @@ export class CameraController {
     const forward = new THREE.Vector3(-Math.sin(this.azimuth), 0, -Math.cos(this.azimuth));
     this.target.addScaledVector(right, -dx * worldPerPixel);
     this.target.addScaledVector(forward, (dy * worldPerPixel) / Math.sin(ELEVATION));
-    this.target.x = THREE.MathUtils.clamp(this.target.x, -PAN_LIMIT, PAN_LIMIT);
-    this.target.z = THREE.MathUtils.clamp(this.target.z, -PAN_LIMIT, PAN_LIMIT);
+    // Panning stops a little beyond the edge of the map.
+    const half = mapHalfSize();
+    this.target.x = THREE.MathUtils.clamp(this.target.x, -half.x - 2, half.x + 2);
+    this.target.z = THREE.MathUtils.clamp(this.target.z, -half.z - 2, half.z + 2);
   }
 
   onPointerUp(e) {

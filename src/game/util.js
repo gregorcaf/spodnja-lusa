@@ -22,6 +22,14 @@ export function capitalize(s) {
 }
 
 /** Groups thousands with dots, also for 4-digit numbers (Intl skips those for sl-SI). */
+/** Big numbers in short: 284.920 → »285K«, 8.400 → »8,4K«. */
+export function formatK(n) {
+  const a = Math.abs(n);
+  if (a < 1000) return String(Math.round(n));
+  const k = n / 1000;
+  return `${a < 10000 ? k.toFixed(1).replace('.', ',') : Math.round(k)}K`;
+}
+
 export function groupThousands(n) {
   return String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }

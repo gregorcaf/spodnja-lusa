@@ -1,12 +1,12 @@
 // Derived values: mood, support, averages, monthly balance.
 
 import { CONFIG } from '../config.js';
-import { activeDistricts, SIZE, idx } from './map.js';
+import { activeDistricts, W, H, idx, isBaseRoad } from './map.js';
 import { roadNetwork, hasRoadAccess } from './roads.js';
 import { taxRate } from './taxes.js';
 import { upgradeMonthly } from './upgrades.js';
 import { households, population } from './population.js';
-import { harvestIncome } from './services.js';
+import { projectsMonthly } from './projects.js';
 import { educationIncome } from './education.js';
 
 /** Mood score used for both the figure colour and mayor support. */
@@ -47,7 +47,7 @@ export function averages(state) {
   };
 }
 
-/** Mood per district – only districts that exist (quarters + bought hamlets). */
+/** Mood per district. */
 export function districtStats(state) {
   return activeDistricts(state).map((d) => {
     const people = state.citizens.filter((c) => c.home === d.id);
@@ -72,11 +72,11 @@ export function monthlyIncome(state) {
   const strike = state.unrest && state.unrest !== 'calm' ? Math.round(fullTaxes * CONFIG.unrest.taxStrike) : 0;
   // Inns and factories earn a fixed amount every month.
   // Inns and factories earn a fixed amount every month, some upgrades a bit more.
-  let business = upgradeMonthly(state).income;
+  let business = upgradeMonthly(state).income + projectsMonthly(state).income;
   // … but only when customers and workers can get there (road access).
   const network = roadNetwork(state);
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       const income = CONFIG.buildings[state.grid[idx(x, y)].type]?.income;
       if (income && hasRoadAccess(state, x, y, network)) business += income;
     }
@@ -88,20 +88,20 @@ export function monthlyIncome(state) {
     houses,
     rate,
     business,
-    harvest: harvestIncome(state), // vineyards, end of September only
     education: educationIncome(state, network), // educated households earn (and pay) more
     get total() {
-      return this.base + this.taxes + this.business + this.harvest + this.education;
+      return this.base + this.taxes + this.business + this.education;
     },
   };
 }
 
 export function monthlyExpenses(state) {
-  let upkeep = upgradeMonthly(state).upkeep;
-  for (const t of state.grid) {
+  let upkeep = upgradeMonthly(state).upkeep + projectsMonthly(state).upkeep;
+  state.grid.forEach((t, i) => {
     const b = CONFIG.buildings[t.type];
-    if (b) upkeep += b.upkeep;
-  }
+    // The city's own streets are paid from the base costs; only new roads add upkeep.
+    if (b && !(t.type === 'road' && isBaseRoad(i))) upkeep += b.upkeep;
+  });
   return {
     base: CONFIG.economy.baseCost,
     upkeep,

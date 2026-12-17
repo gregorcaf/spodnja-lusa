@@ -2,13 +2,24 @@
 // Storage is passed in (localStorage in the browser, a fake in tests).
 
 import { createState } from './game.js';
-import { migrateGrid, CORE } from './map.js';
+import { W, H, baseTile } from './map.js';
 
 export const SAVE_KEY = 'nasa-obcina-save';
-export const SAVE_VERSION = 1;
+// Version 2: Ljubljana. Version-1 saves (the old village) can't be continued.
+export const SAVE_VERSION = 2;
+
+/** Only the tiles that differ from the baked map are saved: { i: tile }. */
+function gridChanges(grid) {
+  const out = {};
+  for (let i = 0; i < grid.length; i++) {
+    if (JSON.stringify(grid[i]) !== JSON.stringify(baseTile(i))) out[i] = grid[i];
+  }
+  return out;
+}
 
 export function serialize(state) {
-  return JSON.stringify({ version: SAVE_VERSION, savedAt: Date.now(), state });
+  const { grid, ...rest } = state;
+  return JSON.stringify({ version: SAVE_VERSION, savedAt: Date.now(), size: [W, H], state: { ...rest, gridChanges: gridChanges(grid) } });
 }
 
 /**
@@ -18,20 +29,27 @@ export function serialize(state) {
 export function deserialize(text) {
   try {
     const data = JSON.parse(text);
-    if (!data || data.version !== SAVE_VERSION || !data.state?.grid || !data.state?.citizens) return null;
+    if (!data || data.version !== SAVE_VERSION || !data.state?.gridChanges || !data.state?.citizens) return null;
+    if (data.size?.[0] !== W || data.size?.[1] !== H) return null; // the map was re-baked
     const defaults = createState();
-    const state = { ...defaults, ...data.state };
-    // Saves from before the map got bigger: move everything into the middle of the new grid.
-    if (state.grid.length !== defaults.grid.length) {
-      state.grid = migrateGrid(state.grid);
-      if (state.party) state.party = { ...state.party, x: state.party.x + CORE, y: state.party.y + CORE };
-      state.mapEvent = null;
-    }
-    state.stats = { ...defaults.stats, ...data.state.stats };
-    state.leverMult = { ...defaults.leverMult, ...data.state.leverMult };
+    const { gridChanges: changes, ...saved } = data.state;
+    const state = { ...defaults, ...saved };
+    for (const [i, tile] of Object.entries(changes)) state.grid[i] = tile;
+    state.stats = { ...defaults.stats, ...saved.stats };
+    state.leverMult = { ...defaults.leverMult, ...saved.leverMult };
     return state;
   } catch {
     return null;
+  }
+}
+
+/** Is there a save from an older version of the game (the village) that can't be loaded? */
+export function hasOutdatedSave(storage) {
+  try {
+    const text = storage.getItem(SAVE_KEY);
+    return !!text && JSON.parse(text)?.version !== SAVE_VERSION;
+  } catch {
+    return false;
   }
 }
 
@@ -63,6 +81,5 @@ export function clearSave(storage) {
 
 /** Short description of a save for the start screen, e.g. "maj 2028 · 1. mandat". */
 export function describeSave(state, monthNames) {
-  const name = state.municipality ? `Občina ${state.municipality} · ` : '';
-  return `${name}${monthNames[state.month]} ${state.year} · ${state.term}. mandat`;
+  return `${monthNames[state.month]} ${state.year} · ${state.term}. mandat`;
 }
