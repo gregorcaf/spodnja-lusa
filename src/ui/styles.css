@@ -770,6 +770,7 @@ button {
 
 .news-label {
   flex: none;
+  font-family: Georgia, 'Times New Roman', serif;
   background: var(--gold);
   color: #14110d;
   font-weight: 800;
@@ -817,6 +818,13 @@ button {
 .news-item.hot {
   color: #ffd76e;
   font-weight: 600;
+}
+
+/* Večernik's own headlines: the paper's serif, in a paler ink */
+.news-item.paper {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  color: #e9dcc0;
 }
 
 /* ---------- Citizen popup ---------- */

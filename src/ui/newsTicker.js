@@ -1,4 +1,5 @@
-// Scrolling news ticker: shuffled local news, with triggered news jumping the queue.
+// Scrolling news ticker, »Večernik«: the paper's headlines about the city mixed with shuffled local
+// news, and triggered news jumping the queue.
 
 import { NewsDeck } from '../game/newsDeck.js';
 
@@ -6,12 +7,13 @@ const SPEED = 75; // px per second
 
 export class NewsTicker {
   /** @param season () => current season key, so seasonal stories appear in their season */
-  constructor(root, { season, format = (t) => t } = {}) {
+  /** @param headlines () => string[]  the city's headlines right now */
+  constructor(root, { season, headlines = null, format = (t) => t } = {}) {
     this.format = format;
     this.viewport = root.querySelector('.news-viewport');
     this.track = root.querySelector('.news-track');
     this.queue = [];
-    this.deck = new NewsDeck(season);
+    this.deck = new NewsDeck(season, headlines);
     this.x = this.viewport.clientWidth * 0.3;
     this.items = []; // { el, width }
     this.width = 0;
@@ -23,13 +25,14 @@ export class NewsTicker {
 
   next() {
     if (this.queue.length) return { text: this.queue.shift(), hot: true };
-    return { text: this.format(this.deck.next()), hot: false };
+    const item = this.deck.nextItem();
+    return { text: this.format(item.text), hot: false, paper: item.paper };
   }
 
   append() {
-    const { text, hot } = this.next();
+    const { text, hot, paper } = this.next();
     const el = document.createElement('span');
-    el.className = `news-item${hot ? ' hot' : ''}`;
+    el.className = `news-item${hot ? ' hot' : ''}${paper ? ' paper' : ''}`;
     el.textContent = hot ? `NOVO: ${text}` : text;
     this.track.appendChild(el);
     const item = { el, width: el.offsetWidth };

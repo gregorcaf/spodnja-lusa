@@ -17,6 +17,7 @@ import { Music } from './audio/music.js';
 import { Sfx } from './audio/sfx.js';
 import { showDilemma } from './ui/dilemmaCard.js';
 import { showPromises } from './ui/promises.js';
+import { cityHeadlines } from './game/headlines.js';
 import { showElection, showGameOver } from './ui/election.js';
 import { createWishPanel } from './ui/wishPanel.js';
 import { createCampaignPanel } from './ui/campaignPanel.js';
@@ -59,6 +60,7 @@ window.addEventListener('keydown', unlockSfx);
 const LEVER_SOUNDS = { cousin: 'coin', praise: 'paper', neighbor: 'paper', snow: 'chime', party: 'fanfare', media: 'shush', minister: 'clink', holiday: 'fanfare', contest: 'bell', assembly: 'paper' };
 const ticker = new NewsTicker(document.getElementById('news'), {
   season: () => seasonOf(game.state.month),
+  headlines: () => cityHeadlines(game.state),
   format: (text) => withMunicipality(text), // local news can name the city
 });
 // ---------------------------------------------------------------------------

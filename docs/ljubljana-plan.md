@@ -104,11 +104,14 @@ reworked to look like a real-geometry model (in the spirit of tinyljubljana.si):
 - **Balance simulator:** `node scripts/balance-sim.mjs` plays passive, weak and active bots (options:
   `--seeds`, `--months`, `--players`, `--tune`, `--trace`). Mood retuned with it: envy settles near 40
   instead of climbing to 70.
-- The news ticker, when built, will be the fictional newspaper **»Večernik«** (user's choice).
+- **»Večernik«** (the user's name for the fictional paper): the ticker alternates the paper's headlines
+  about the city right now (`headlines.js`, `content/vecernik.js`: building sites and delays, waiting
+  districts, graffiti, debt, tax, affair, promises, polls during the campaign, Betonik's column, Maribor)
+  with the shuffled filler stories.
 
 ### Still open
 
-- Phase 8 (polish), a news ticker (»Večernik«), district councils, better finished-project models.
+- Phase 8 (polish), district councils, better finished-project models.
 - More city buildings from §5 (tram stop, park-and-ride).
 - A play-through in a real browser on a laptop GPU (checked so far only in headless Chrome).
 - Figures and the mayor's buildings are oversized next to the real buildings (deliberate game tokens for now).
