@@ -10,7 +10,8 @@ export const DEFAULT_CONFIG = {
     flatsHouseholds: 5, // households in one block of flats
     towerHouseholds: 12, // households in one tower block
     extraWalkerEvery: 500, // one extra (anonymous) walker per this many new residents
-    maxExtraWalkers: 12, // the streets should feel alive, not crowded
+    maxExtraWalkers: 70, // the streets should feel alive, not crowded
+    baseWalkers: 45, // anonymous people on the streets from the start (a city, not a village)
   },
 
   // Household tax, set by the player in the sidebar.
@@ -151,15 +152,15 @@ export const DEFAULT_CONFIG = {
     minister: { cost: 40000, payout: 70000, chance: 0.7, delay: 2 },
     // Once a year: the whole municipality celebrates together.
     holiday: { cost: 10000, envyReduction: 15, happiness: 4, propaganda: 3, cooldown: 12, duration: 16 },
-    // Firefighting contest against Maribor: envy turns outward, the result is a gamble.
+    // The football derby against Maribor in Stožice: envy turns outward, the result is a gamble.
     contest: {
       cost: 3000,
       duration: 14, // seconds the contest is shown on the map
       envyReduction: 8,
       decay: 0.75,
       recovery: 0.05,
-      winBase: 0.35, // win chance with one firehouse …
-      winPerFirehouse: 0.1, // … plus this per extra working firehouse
+      winBase: 0.45, // win chance …
+      winPerFirehouse: 0.1, // … plus twice this once Stožice are finished (projects)
       winMax: 0.75,
       winHappy: 5,
       winPropaganda: 3,

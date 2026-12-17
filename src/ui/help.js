@@ -8,7 +8,7 @@ import { escapeHtml } from './tooltip.js';
 import { taxRate, taxHappiness } from '../game/taxes.js';
 import { population, households, householdsPer } from '../game/population.js';
 import { NEEDS_ROAD } from '../game/roads.js';
-import { findFirehouses, mostEnviousDistrict } from '../game/levers.js';
+import { mostEnviousDistrict } from '../game/levers.js';
 import { DISTRICTS } from '../game/map.js';
 import { EDU_TIERS, educationLevel } from '../game/education.js';
 
@@ -17,7 +17,7 @@ const BUILDING_DESC = {
   road: 'Brez ceste ni sprehoda – in ni opravljanja sosedov.',
   house: 'Novi prebivalci in davek. In nove pritožbe.',
   roundabout: 'Ponos vsakega konca, s kipom na sredini.',
-  firehouse: 'Dom gasilcev in veselic.',
+  firehouse: 'Gasilci v četrti: požar pogasijo sami.',
   hall: 'Velika, draga in brez jasnega namena.',
   inn: 'Denar in dobra volja.',
   factory: 'Največ denarja v mestu. In smradu.',
@@ -40,11 +40,11 @@ const LEVER_DESC = {
   praise: 'Glasilo hvali župana. Nergači so jezni.',
   neighbor: 'V Mariboru je še slabše!',
   snow: 'Mediji fotografirajo sneg namesto afer.',
-  party: 'Vsi gredo plesat k gasilskemu domu.',
+  party: 'Brezplačen koncert v središču mesta.',
   media: 'Mediji pišejo samo še o bučah.',
   minister: 'Drago kosilo in upanje na denar.',
   holiday: 'Enkrat na leto vsi praznujejo skupaj.',
-  contest: 'Tekma z Mariborom: jeza gre čez mejo.',
+  contest: 'Derbi z Mariborom v Stožicah: jeza gre čez mejo.',
   assembly: 'Župan posluša najbolj fovšljiv konec.',
 };
 
@@ -154,7 +154,8 @@ export function leverHelp(id, game) {
       lines.push(line('Znova', `čez ${c.cooldown} mes.`));
       break;
     case 'contest': {
-      const win = Math.min(c.winMax, c.winBase + Math.max(0, findFirehouses(s).length - 1) * c.winPerFirehouse);
+      const stadium = (s.projects || []).some((r) => r.id === 'stozice' && r.phase === 'done');
+      const win = Math.min(c.winMax, c.winBase + (stadium ? c.winPerFirehouse * 2 : 0));
       lines.push(line('😒 vsi', `−${n(c.envyReduction)}`, 'good'));
       lines.push(line('Zmaga', `${pct(win)} · 😊 +${c.winHappy}`, 'good'));
       lines.push(line('Pretep', `${pct(c.brawlChance)} · 🕵️ +${c.brawlAffair}`, 'bad'));

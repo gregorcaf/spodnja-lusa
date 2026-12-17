@@ -103,10 +103,3 @@ test('a factory with no road earns nothing', () => {
   assert.equal(monthlyIncome(s).business, base);
 });
 
-test('a fire station with no road cannot host a party', () => {
-  const game = newGame();
-  const s = game.state;
-  const spot = remoteMeadow(s);
-  game.act('firehouse', spot.x, spot.y);
-  assert.equal(game.useLever('party').reason, LEVER_ERRORS.firehouseNoRoad);
-});

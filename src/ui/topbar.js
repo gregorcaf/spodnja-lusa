@@ -9,7 +9,7 @@ import { municipalityTitle } from '../game/municipality.js';
 import { SPEEDS } from '../game/game.js';
 import { dateLabel } from '../game/month.js';
 import { averages, supportPeople, supportShare, monthlyBalance } from '../game/stats.js';
-import { formatEuro, groupThousands } from '../game/util.js';
+import { formatEuro, formatK } from '../game/util.js';
 import { monthsToElection, opponentLabel } from '../game/elections.js';
 import { attachHelp } from './tooltip.js';
 import { statHelp } from './help.js';
@@ -89,10 +89,10 @@ export function createTopbar(el, game) {
     q('happy').className = `value ${toneUp(avg.happy, { goodAt: 50, okAt: 35 })}`;
     q('envy').textContent = Math.round(avg.envy);
     q('envy').className = `value ${tone(avg.envy, { warnAt: 30, badAt: 50 })}`;
-    q('support').textContent = `${groupThousands(supportPeople(s))} / ${groupThousands(population(s))}`;
+    q('support').textContent = `${formatK(supportPeople(s))} / ${formatK(population(s))}`;
     const share = supportShare(s);
     q('support').className = `value ${share > 0.5 ? 'pos' : share <= CONFIG.unrest.supportProtestAtMost ? 'neg' : 'warn'}`;
-    q('population').textContent = groupThousands(population(s));
+    q('population').textContent = formatK(population(s));
     const left = Math.max(0, monthsToElection(s));
     q('election').innerHTML = s.campaign
       ? `<span class="campaign-badge">KAMPANJA</span> ${left} mes.`

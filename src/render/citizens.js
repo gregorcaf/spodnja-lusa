@@ -100,7 +100,8 @@ export class CitizenLayer {
    */
   syncExtras(state) {
     const p = CONFIG.population;
-    const want = Math.max(0, Math.min(p.maxExtraWalkers, Math.floor((population(state) - startPopulation(state)) / p.extraWalkerEvery)));
+    const grown = Math.floor(Math.max(0, population(state) - startPopulation(state)) / p.extraWalkerEvery);
+    const want = Math.min(p.maxExtraWalkers, p.baseWalkers + grown);
     this.extras ??= [];
     while (this.extras.length > want) this.group.remove(this.extras.pop().group);
     while (this.extras.length < want) {

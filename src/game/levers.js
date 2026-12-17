@@ -78,19 +78,11 @@ export function checkLever(state, id) {
   if (GATHERINGS.includes(id) && (state.party || state.gathering)) {
     return { ok: false, reason: id === 'party' && state.party ? LEVER_ERRORS.partyActive : LEVER_ERRORS.gatheringActive };
   }
-  if (id === 'contest' && !findFirehouses(state).length) {
-    const unreachable = findFirehouses(state, { all: true }).length > 0;
-    return { ok: false, reason: unreachable ? LEVER_ERRORS.firehouseNoRoad : LEVER_ERRORS.contestNoFirehouse };
-  }
   if (id === 'holiday' && state.unrest !== 'calm') return { ok: false, reason: LEVER_ERRORS.holidayUnrest };
   if (id === 'party') {
     if (state.party) return { ok: false, reason: LEVER_ERRORS.partyActive };
     // Nobody dances while the village is out on the street.
     if (state.unrest !== 'calm') return { ok: false, reason: LEVER_ERRORS.partyUnrest };
-    if (!findFirehouses(state).length) {
-      const unreachable = findFirehouses(state, { all: true }).length > 0;
-      return { ok: false, reason: unreachable ? LEVER_ERRORS.firehouseNoRoad : LEVER_ERRORS.noFirehouse };
-    }
   }
   if (LEVER_TEXTS[id].fromSecret) {
     if (state.secret < cfg.cost) return { ok: false, reason: LEVER_ERRORS.noSecret };
@@ -172,8 +164,8 @@ export function useLever(state, id) {
     }
 
     case 'party': {
-      const site = pick(findFirehouses(state));
-      // Local wine makes the party work better (but doesn't slow its wear-off).
+      // The concert is in the middle of the city.
+      const site = mainSquare();
       const m = state.leverMult.party;
       state.leverMult.party *= cfg.decay;
       state.party = { x: site.x, y: site.y, remaining: cfg.duration };
@@ -203,9 +195,11 @@ export function useLever(state, id) {
     case 'contest': {
       const drop = cfg.envyReduction * state.leverMult.contest;
       state.leverMult.contest *= cfg.decay;
-      const stations = findFirehouses(state);
-      const win = Math.random() < Math.min(cfg.winMax, cfg.winBase + (stations.length - 1) * cfg.winPerFirehouse);
-      const site = pick(stations);
+      // The derby is played in Stožice; a working stadium project helps the home team.
+      const stadium = (state.projects || []).some((r) => r.id === 'stozice' && r.phase === 'done');
+      const win = Math.random() < Math.min(cfg.winMax, cfg.winBase + (stadium ? cfg.winPerFirehouse * 2 : 0));
+      const l = landmarkById('stozice');
+      const site = l ? { x: l.x + Math.floor(l.w / 2), y: l.y + Math.floor(l.h / 2) } : mainSquare();
       state.gathering = { kind: id, x: site.x, y: site.y, remaining: cfg.duration, win };
       for (const c of state.citizens) {
         c.envy -= drop;
