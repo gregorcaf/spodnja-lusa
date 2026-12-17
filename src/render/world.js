@@ -45,6 +45,7 @@ export class World {
     this.scene = scene;
     this.state = state;
     this.root = new THREE.Group();
+    this.version = 0; // goes up whenever the still city changes (the scene then redraws the shadows)
     scene.add(this.root);
 
     this.terrain = this.buildTerrain();
@@ -66,6 +67,7 @@ export class World {
         this.geoData = geo;
         this.geo = buildGeoLayer(geo);
         this.root.add(this.geo);
+        this.version += 1;
         this.syncProjects(); // street projects need the streets
       })
       .catch((e) => console.error('Map geometry failed to load', e));
@@ -152,6 +154,7 @@ export class World {
       this.projectLayer.traverse((o) => o.isMesh && o.geometry.dispose());
     }
     this.projectLayer = buildProjectLayer(this.state, this.geoData, { plans: this.showPlans });
+    this.version += 1;
     this.root.add(this.projectLayer);
   }
 
@@ -259,6 +262,7 @@ export class World {
 
   /** Rebuilds the chunks that changed (called every frame; usually nothing to do). */
   flush() {
+    if (this.dirty.size) this.version += 1;
     for (const key of this.dirty) {
       const [cx, cy] = key.split(',').map(Number);
       const old = this.dynamic.get(key);

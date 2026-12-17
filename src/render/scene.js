@@ -35,9 +35,14 @@ export class MapView {
     this.paint = null; // { start, end } while dragging
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // One pixel per screen pixel, also on Retina: a quarter of the work, and hardly visible in this style.
+    this.renderer.setPixelRatio(1);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // The city stands still: shadows are redrawn only when the view or the city changes (see update).
+    this.renderer.shadowMap.autoUpdate = false;
+    this.shadowKey = '';
+    this.shadowSweep = 0;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -329,6 +334,32 @@ export class MapView {
     this.labels.updateNoRoadMarkers(this.noRoad);
     this.labels.updateProjectPins(projectPins(state));
     this.labels.updateEmotes(worldDt);
+    this.updateShadows(dt);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Shadows are drawn only by the still city (terrain, buildings, landmarks, projects) and redrawn only
+   * when the camera or the city changes. Everything that moves (figures, cars, events, effects) casts
+   * none, or its shadow would stay behind.
+   */
+  updateShadows(dt) {
+    // Once a second, switch off shadows of whatever moving things appeared since.
+    this.shadowSweep -= dt;
+    if (this.shadowSweep <= 0) {
+      this.shadowSweep = 1;
+      for (const child of this.scene.children) {
+        if (child === this.world.root) continue;
+        child.traverse((o) => {
+          if (o.castShadow) o.castShadow = false;
+        });
+      }
+    }
+    const c = this.controls;
+    const key = `${c.target.x.toFixed(2)},${c.target.z.toFixed(2)},${this.camera.zoom.toFixed(3)},${c.azimuth.toFixed(3)},${this.world.version}`;
+    if (key !== this.shadowKey) {
+      this.shadowKey = key;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
   }
 }

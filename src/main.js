@@ -581,8 +581,15 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------------
 // Main loop
 
+// 30 frames a second are plenty for a city of little figures, and half the work of 60 (or a quarter
+// of 120 on ProMotion screens), which keeps laptop fans quiet.
+const FRAME_MS = 1000 / 30;
 let last = performance.now();
 function frame(now) {
+  if (now - last < FRAME_MS - 2) {
+    requestAnimationFrame(frame);
+    return;
+  }
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   game.tick(dt);
