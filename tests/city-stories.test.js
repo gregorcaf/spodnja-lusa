@@ -200,7 +200,8 @@ test('a finished project brings a ribbon-cutting; without the mayor the old one 
     const propaganda = s.propaganda;
     if (click) game.clickMapEvent();
     else for (let i = 0; i < 100 && s.mapEvent; i++) game.tick(0.5);
-    assert.ok(click ? s.propaganda > propaganda : s.propaganda < propaganda);
+    // Missing the ribbon only loses the bonus.
+    assert.ok(click ? s.propaganda > propaganda : s.propaganda === propaganda);
     assert.equal(news.some((n) => n.includes(EX_MAYOR)), !click);
   }
 });

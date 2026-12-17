@@ -96,7 +96,9 @@ test('one month: income, expenses and the slow drift of moods', () => {
   assert.equal(s.budget, CONFIG.economy.startBudget + income - expenses);
   assert.equal(s.month, 4);
   const m = CONFIG.month;
-  assert.ok(Math.abs(s.citizens[0].envy - Math.min(100, envyBefore + m.envyDrift)) < 1e-9);
+  // Envy drifts up (more in envious districts) and relaxes a little toward its resting level.
+  const drifted = envyBefore + m.envyDrift * traitsOf(s.citizens[0].home).envy;
+  assert.ok(Math.abs(s.citizens[0].envy - Math.min(100, drifted + (m.envyRest - drifted) * m.envyPull)) < 1e-9);
   const expectedHappy = happyBefore + (m.happinessTarget - happyBefore) * m.happinessPull;
   assert.ok(Math.abs(s.citizens[0].happy - expectedHappy) < 1e-9);
 });
