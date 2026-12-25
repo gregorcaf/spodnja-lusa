@@ -57,7 +57,7 @@ export const PROJECTS = [
     done: 'Stolpnici na Kolizeju stojita. Sosedje so izgubili sonce, mesto pa eno znamenitost manj.',
   },
   {
-    id: 'tobacna', kind: 'site', site: 'tobacna', visual: 'flats', icon: '🏘️',
+    id: 'tobacna', kind: 'site', site: 'tobacna', visual: 'tobacna', icon: '🏘️',
     name: 'Soseska Tobačna',
     desc: 'Stanovanja na mestu stare tobačne tovarne. Dimnik ostane – za spomin in za Instagram.',
     cost: 130000, months: 10, monthly: 2200,

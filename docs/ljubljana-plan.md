@@ -7,7 +7,10 @@ document in the same PR, and say so in the PR description.
 
 ---
 
-## 0. Status (2026-12-17)
+## 0. Status (2026-12-25)
+
+**Where we are:** everything below is merged to `main` (PRs #9–#15) and live on GitHub Pages.
+In progress: `feature/project-models` (better 3D models for finished projects, done, not yet merged).
 
 Phases 1–5 were done in one go on the `ljubljana` branch (not yet committed), then the map was
 reworked to look like a real-geometry model (in the spirit of tinyljubljana.si):
@@ -109,13 +112,59 @@ reworked to look like a real-geometry model (in the spirit of tinyljubljana.si):
   districts, graffiti, debt, tax, affair, promises, polls during the campaign, Betonik's column, Maribor)
   with the shuffled filler stories.
 
-### Still open
+- **Lighter rendering** (PR #13): capped at 30 fps, pixel ratio 1, the shadow map is redrawn only when
+  the view or the world changes (`World.version`), moving figures don't cast shadows.
+- **Turbofolk** (PR #15): a second synthesised soundtrack (`audio/turbofolk.js`) next to the polka,
+  chosen with the 🎵 style button (`music.js` `STYLES`, `setStyle`; tempo in `CONFIG.audio.turboTempo`).
 
-- Phase 8 (polish), district councils, better finished-project models.
-- More city buildings from §5 (tram stop, park-and-ride).
-- A play-through in a real browser on a laptop GPU (checked so far only in headless Chrome).
+### PR history (Ljubljana era)
+
+| PR | Branch | What |
+|---|---|---|
+| #9 | `ljubljana` | Ljubljana replaces the village; real geometry, projects, city events, levers |
+| #10 | `feature/city-stories` | story chains, debt, district characters, street life, staged building sites, zoom to cursor |
+| #11 | `feature/street-routes` | planned street routes always visible (dashed) |
+| #12 | `feature/balance` | a city that can afford its projects; moods that don't collapse |
+| #13 | `feature/campaign` | election campaign (promises, attacks, TV debate), balance simulator, lighter rendering |
+| #14 | `feature/vecernik` | the ticker becomes »Večernik« and writes about the city |
+| #15 | `feature/turbofolk` | turbofolk as a second soundtrack |
+
+### Next
+
+**Done on `feature/project-models` (not merged yet):** finished projects are real buildings
+(`render/projectModels.js`, used by `render/projects.js`): Stožice a shopping centre with a glass front,
+skylights, a cinema wing and a parking lot full of cars; C0 a treatment plant with round clarifiers,
+aeration basins and egg-shaped digesters; the station a glass barrel vault with ribs, a hall and a clock
+tower; Rog a brick U round an atrium with a sawtooth roof, murals and the chimney; Kolizej two banded glass
+towers on a podium; Tobačna courtyard blocks behind the old brick hall and its chimney (own visual
+`tobacna`); Šmartinsko a quarter of courtyard blocks with a park; non-profit housing slab blocks with
+balcony bands and a playground. A finished tram gets poles, an overhead wire, stops and trams along the
+real line; a car-free Slovenska gets trees, benches and lamps. ~12k triangles for all sites, ~15k for the
+street furniture, one mesh per material. Checked headless (every model fits its plot); not yet looked at
+in a browser.
+
+**Agreed order after this:** closer elections and the tutorial update (one small polish branch), then
+end-of-term titles and a score.
+
+**Proposed, not chosen yet:**
+
+- **Elections are one-sided** (about 95 % or 0 %): soften the vote so close races happen. *(next)*
+- **District councils:** each district's council meets, asks, threatens, can block a project.
+- **End of term titles and score:** a final title (»Betonski župan«, »Kralj krožišč« …) and a score to beat. *(after that)*
+- **Scenarios:** short starts with a goal (EU money before the deadline, a city in forced administration …).
+- **Tutorial update:** the guide still describes older mechanics (no campaign, Večernik, quick projects). *(next)*
+- **More Večernik filler** about the city itself; pins for quick projects.
+- **More city buildings** from §5 (tram stop, park-and-ride).
+- **Further performance work** if the laptop still runs hot (instancing the remaining models, fewer
+  draw calls, pausing rendering when nothing moves).
+- Phone layout (long-standing backlog).
+
+### Known issues
+
+- Checked only in headless Chrome so far; a play-through on a real laptop GPU is still due.
 - Figures and the mayor's buildings are oversized next to the real buildings (deliberate game tokens for now).
-- The stray `ljubljana.md` in the repo root (a copy of a memory note) can be deleted.
+- Passive players riot around months 18–24 (intended); weak players have mixed results.
+- The stray untracked `ljubljana.md` in the repo root (a copy of a memory note) can be deleted.
 
 ---
 
